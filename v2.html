@@ -968,7 +968,7 @@ function v1RankExplanation(h,race){
  const e=h.catboost_evidence||h.evidence_facts||{};
  const n=x?.prior_runs??e.prior_races??h.prior_runs_recorded;
  const limited=n!==null&&n!==undefined&&Number(n)<3;
- const warning=limited?'<div class="low-history"><strong>Limited form:</strong> '+escapeHtml(String(n))+' previous '+(Number(n)===1?'run':'runs')+' recorded by the model. Treat ranking with caution.</div>':'';
+ const warning=limited?'<div class="low-history"><strong>Limited form:</strong> '+escapeHtml(String(n))+' previous '+(Number(n)===1?'run':'runs')+' recorded by the model. Treat ranking with caution.</div>':h.rank_evidence_status==='PROVISIONAL'?'<div class="low-history"><strong>Provisional rank:</strong> incomplete comparative evidence.</div>':'';
  if(x?.status!=='VERIFIED_SHAP')return warning+'<details class="horse-extended"><summary>Why this ranking?</summary><p>Explanation unavailable for this saved racecard.</p></details>';
  const labels={history_log:'Number of previous runs',last_days_log:'Time since last run',won_last:'Won last race',placed_last:'Placed last race',place_rate_last5:'Recent placing record',place_rate_all:'Overall placing record',trainer_course_place_rate:'Trainer record at this course',or_diff:'Official rating versus field',or_present:'Official rating available',prior_speed_best2:'Best two historical speed figures',prior_speed_recent:'Most recent comparable speed',prior_speed_strength:'Strength of previous timed races',prior_speed_runs_log:'Number of comparable timed runs',trainer30_runs_log:'Trainer runs (30 days)',trainer30_win_rate:'Trainer win rate (30 days)',jockey30_runs_log:'Jockey rides (30 days)',jockey30_win_rate:'Jockey win rate (30 days)',jockey30_place_rate:'Jockey place rate (30 days)',trainer_jockey_pair_win_rate:'Trainer / jockey partnership win rate',weight_versus_field_14lb:'Weight versus field',horse_age_missing:'Age availability',weight_present:'Weight change data availability',days_since_run_over90:'90+ days since last run',speed_evidence_quality:'Availability of comparable speed data',class_last:'Previous race class'};
  const label=k=>labels[k]||String(k).replace(/_/g,' ').replace(/\blog\b/g,'(sample size)').replace(/\bor\b/g,'official rating');
@@ -1046,7 +1046,7 @@ function row(h,raceType,race){
    race?.conditions_selection_status==='RESEARCH_SHORTLIST'&&
    rank!==null&&rank>=1&&rank<=Math.min(3,Number(race.conditions_selection_count)||0);
  const rankText=race?.display_selection_strategy==='RANKINGS_ONLY_NO_BET'?
-   (rank!==null?'V1 #'+rank:'No V1 rank'):
+   (rank!==null?'V1 #'+rank+(h.rank_evidence_status==='PROVISIONAL'?' · provisional':''):'No V1 rank'):
    isSupportedPick?'PIF #'+rank:rank!==null?'Research order #'+rank:'No supported rank';
  const meetingCount=numeric(h.trainer_meeting_runners);
  const knownMeetingCount=meetingCount!==null&&Number.isInteger(meetingCount)&&meetingCount>=1;
@@ -2447,11 +2447,12 @@ function render(){
  ' · '+(r.conditions_selection_status==='NO_SUPPORTED_SELECTION'?'No supported pick':
     r.conditions_selection_status==='RESEARCH_SHORTLIST'?
     String(r.conditions_selection_count||0)+' supported':
-    r.display_status==='PROVISIONAL_SPECIALIST_RANKING'?'Limited form':'Research order')+
+    r.rank_evidence_status==='PROVISIONAL'?'Provisional order — incomplete evidence':r.display_status==='PROVISIONAL_SPECIALIST_RANKING'?'Limited form':'Research order')+
  '</div>'+
  '</div>'+
  '<div class="meeting-actions"><small class="meta">'+(Date.parse(r.off_utc)<=now?'Off · result pending':'Research only')+'</small>'+
  '<span class="meeting-control"><span class="meeting-open">Hide race</span><span class="meeting-closed">Show race</span><span class="meeting-arrow" aria-hidden="true">⌄</span></span></div></summary>'+
+ (r.rank_evidence_status==='PROVISIONAL'?'<div class="no-quote-race-note"><strong>Insufficient evidence for a reliable ranking.</strong> Original order retained for research only.</div>':'')+
  (!hasQuotedRunner?'<div class="no-quote-race-note">No current bookmaker quotes verified. Any last-seen prices are historical references only.</div>':'')+
  (r.all_runners||r.top_three||[]).map(h=>row(h,r.type,r)).join('')+
  raceNotes(r)+
