@@ -922,6 +922,29 @@ function updateFilters(){
 function britishTime(raw){
  try{return new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit',hour12:false}).format(new Date(raw));}catch(_){return '—'}
 }
+function v1RankExplanation(h,race){
+ if(race?.display_status!=='V1_CATBOOST61_RESEARCH_ONLY')return '';
+ const x=h.rank_explanation;
+ const e=h.catboost_evidence||h.evidence_facts||{};
+ const n=x?.prior_runs??e.prior_races??h.prior_runs_recorded;
+ const limited=n!==null&&n!==undefined&&Number(n)<3;
+ const warning=limited?'<div class="low-history"><strong>Limited model evidence:</strong> '+escapeHtml(String(n))+' recorded prior runs. Missing inputs can affect the rank; not a proven advantage.</div>':'';
+ if(x?.status!=='VERIFIED_SHAP')return warning+'<details class="horse-extended"><summary>Why this ranking?</summary><p>Exact model contributions are not available for this snapshot. Form bars are separate descriptive statistics, not the model weights.</p></details>';
+ const labels={history_log:'Number of previous runs',last_days_log:'Time since last run',won_last:'Won last race',placed_last:'Placed last race',or_diff:'Official rating versus field',or_present:'Official rating available',prior_speed_best2:'Best two historical speed figures',prior_speed_recent:'Most recent comparable speed',prior_speed_strength:'Strength of previous timed races',prior_speed_runs_log:'Number of comparable timed runs',trainer30_runs_log:'Trainer runs (30 days)',trainer30_win_rate:'Trainer win rate (30 days)',jockey30_runs_log:'Jockey rides (30 days)',jockey30_win_rate:'Jockey win rate (30 days)',jockey30_place_rate:'Jockey place rate (30 days)',trainer_jockey_pair_win_rate:'Trainer / jockey partnership win rate',weight_versus_field_14lb:'Weight versus field',horse_age_missing:'Age availability',weight_present:'Weight change data availability',days_since_run_over90:'90+ days since last run',speed_evidence_quality:'Availability of comparable speed data'};
+ const label=k=>labels[k]||String(k).replace(/_/g,' ').replace(/\blog\b/g,'(sample size)').replace(/\bor\b/g,'official rating').replace(/\b30\b/g,'30 days').replace(/\b60d\b/g,'60 days');
+ const fmt=v=>{const n=Number(v);return (n>=0?'+':'')+n.toFixed(3)};
+ const rows=xs=>(Array.isArray(xs)?xs:[]).filter(t=>typeof t?.factor==='string'&&Number.isFinite(t.effect)).map(t=>'<div style="display:flex;justify-content:space-between;gap:8px;margin:3px 0"><span>'+escapeHtml(label(t.factor))+'</span><strong>'+escapeHtml(fmt(t.effect))+'</strong></div>').join('')||'<div>None</div>';
+ const missing=Array.isArray(x.missing)?x.missing.filter(t=>typeof t==='string'):[];
+ const all=Array.isArray(x.all_features)?x.all_features.filter(t=>typeof t?.factor==='string'&&Number.isFinite(t.effect)&&Number.isFinite(t.comparison_effect)):[];
+ return warning+'<details class="horse-extended"'+(Number(h.display_rank)===1?' open':'')+'><summary>Why this ranking?</summary><div class="horse-extended-content">'+
+  '<div><strong>Compared with '+escapeHtml(String(x.comparison_horse||'rival'))+' (#'+escapeHtml(String(x.comparison_rank))+')</strong></div>'+
+  '<div style="margin:4px 0">Model score gap: <strong>'+escapeHtml(fmt(x.raw_gap))+'</strong> (not odds or win probability)</div>'+
+  '<div style="color:#17663b;font-weight:700;margin-top:7px">Factors favouring this horse</div>'+rows(x.comparison_positive)+
+  '<div style="color:#a52a32;font-weight:700;margin-top:7px">Factors favouring the rival</div>'+rows(x.comparison_negative)+
+  (missing.length?'<div class="low-history"><strong>Missing / limited inputs</strong><br>'+missing.map(escapeHtml).join('<br>')+'</div>':'')+
+  '<p>Actual CatBoost SHAP score contributions. Defaults for missing data can have positive or negative effects. Form bars are separate evidence, not model weights. Not calibrated winning chances.</p>'+
+  '<details><summary>All '+all.length+' model factors</summary>'+all.map(t=>'<div style="display:flex;justify-content:space-between;gap:6px"><span>'+escapeHtml(label(t.factor))+'</span><span>'+escapeHtml(fmt(t.effect))+' / '+escapeHtml(fmt(t.comparison_effect))+'</span></div>').join('')+'<p>Own score effect / difference versus rival.</p></details></div></details>';
+}
 function row(h,raceType,race){
  const facts=h.full_history_evidence_facts||h.display_evidence_facts||h.evidence_facts||{};
  const numeric=v=>v===null||v===undefined||v===''?null:(Number.isFinite(Number(v))?Number(v):null);
@@ -1372,6 +1395,7 @@ function row(h,raceType,race){
     (hasPrice?price.toFixed(2):'—')+'</strong><small>'+
     escapeHtml(hasPrice?priceSource:'No verified quote')+'</small></div>'+
   '</div>'+
+  v1RankExplanation(h,race)+
   (compactOriginal?'<details class="horse-analysis"><summary>Form & ratings</summary>':'')+
   '<div class="horse-body">'+
    '<div class="evidence-grid">'+bars+'</div>'+
