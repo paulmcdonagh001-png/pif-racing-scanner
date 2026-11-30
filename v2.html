@@ -611,6 +611,39 @@ const escapeHtml=value=>String(value==null?'':value).replace(/[&<>"']/g,ch=>({'&
 let token='',day='today',entries=[],loading=false;
 let freeRacecards=null;
 let lastRankedViewDay=null,lastRankedUKDate=null;
+const RANKED_CARD_CACHE='pif-racing-v1-same-tab-card-cache-v1';
+const ukDate=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+function clearRankedCardCache(){
+ try{for(const d of ['today','tomorrow'])sessionStorage.removeItem(RANKED_CARD_CACHE+'-'+d)}catch(_){}
+}
+function cacheSessionExpiry(){
+ try{const x=JSON.parse(localStorage.getItem(KEY)||'null');return x?.session_token===token&&Date.parse(x.expires_at)>Date.now()?x.expires_at:null}catch(_){return null}
+}
+function rememberRankedCards(data){
+ if(!token||data.active_ranking_model!=='V1_CATBOOST61'||!entries.some(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank))))return;
+ const observed=Date.parse(data.observed_utc||'');
+ const expiry=cacheSessionExpiry();
+ if(!expiry||!Number.isFinite(observed))return;
+ // Store only research cards, not authentication credentials or account history.
+ // Strip market quotes from all cached runner rows; only a fresh response can restore them.
+ const clean=h=>({...h,quote:null});
+ const cards=entries.map(r=>({...r,all_runners:(r.all_runners||[]).map(clean),top_three:(r.top_three||[]).map(clean)}));
+ try{sessionStorage.setItem(RANKED_CARD_CACHE+'-'+day,JSON.stringify({model:'V1_CATBOOST61',day,ukDate:ukDate(),observed,expiry,cards}))}catch(_){}
+}
+function restoreRankedCards(){
+ try{
+  const x=JSON.parse(sessionStorage.getItem(RANKED_CARD_CACHE+'-'+day)||'null');
+  const age=Date.now()-x?.observed;
+  if(!token||!x||x.model!=='V1_CATBOOST61'||x.day!==day||x.ukDate!==ukDate()||
+     !cacheSessionExpiry()||x.expiry!==cacheSessionExpiry()||!Number.isFinite(age)||age< -60000||age>30*60000||
+     !Array.isArray(x.cards)||!x.cards.some(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank))))return false;
+  entries=x.cards;lastRankedViewDay=day;lastRankedUKDate=x.ukDate;
+  get('loaded-time').textContent='Saved racecards · '+new Date(x.observed).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'})+' UK · checking for updates';
+  get('odds-price-source').textContent='Saved research rankings shown immediately. Runner declarations and prices are awaiting a fresh check.';
+  updateFilters();render();
+  return true;
+ }catch(_){return false}
+}
 let reloadSeq=0,networkFailures=0;
 let refreshBusy=false,refreshTimer=null;
 function showScanProgress(done,total){
@@ -640,7 +673,7 @@ function scanStatus(message,isError=false){
  note.textContent=message;note.className=isError?'error':'meta';note.hidden=false;
 }
 function signInRequired(){
- token='';localStorage.removeItem(KEY);
+ token='';localStorage.removeItem(KEY);clearRankedCardCache();
  if(refreshTimer){clearTimeout(refreshTimer);refreshTimer=null}
  refreshBusy=false;refreshControls();authUi();
  get('signin-message').textContent='Your previous Racing session is no longer valid. Sign in again to use Fresh scan today.';
@@ -759,7 +792,7 @@ get('login-form').addEventListener('submit',async event=>{
  event.preventDefault();let pin=get('pin').value.trim();status('Signing in…');
  try{
   const data=await request('/session',{pin});
-  token=data.session_token;
+  clearRankedCardCache();token=data.session_token;
   localStorage.setItem(KEY,JSON.stringify({session_token:token,expires_at:data.expires_at}));
   get('pin').value='';get('signin-message').hidden=true;
   get('fresh-scan-feedback').hidden=true;authUi();loadLayOpportunities();await reload();resumeFreshScanStatus();
@@ -783,6 +816,7 @@ document.querySelectorAll('[data-day]').forEach(b=>b.addEventListener('click',()
      ' racing…</strong><p>Only verified '+escapeHtml(day)+
      ' rankings will be shown here.</p></div>';
    get('loaded-time').textContent='Awaiting '+day+' rankings';
+   restoreRankedCards();
  }
  document.querySelectorAll('[data-day]').forEach(x=>x.classList.toggle('selected',x.dataset.day===day));
  get('fresh-scan').hidden=day!=='today';
@@ -2572,7 +2606,7 @@ async function reload(){
  if(!token)return;
  const requestDay=day,seq=++reloadSeq;
  loading=true;get('reload').disabled=true;
- status('Calculating '+requestDay+' CatBoost rankings from historical results…');
+ status(entries.length?'Checking for updated racecards · existing rankings remain visible…':'Loading '+requestDay+' CatBoost rankings…');
  try{
    const data=await request('/v2-races',{session_token:token,day:requestDay});
    // Tab changes invalidate old responses, including errors and retry timers.
@@ -2581,9 +2615,11 @@ async function reload(){
      networkFailures=0;
      const done=Number(data.progress?.done||0),total=Number(data.progress?.total||0);
      status('Preparing '+requestDay+' race histories from Racing API… '+(total>1?done+' / '+total+' steps':'Preparing source data')+'. Saved earlier predictions remain preserved.');
-     get('summary').textContent='Preparing '+requestDay+' racecards…';
-     get('races').innerHTML='<div class="card"><strong>Preparing '+escapeHtml(requestDay)+
-       ' racing analysis</strong><p>Racing API history is being assessed. Earlier-day rankings will not be substituted.</p></div>';
+     if(!entries.length){
+       get('summary').textContent='Preparing '+requestDay+' racecards…';
+       get('races').innerHTML='<div class="card"><strong>Preparing '+escapeHtml(requestDay)+
+         ' racing analysis</strong><p>Racing API history is being assessed. Earlier-day rankings will not be substituted.</p></div>';
+     }
      setTimeout(()=>{if(token&&seq===reloadSeq&&day===requestDay)reload()},7000);
      return;
    }
@@ -2635,7 +2671,7 @@ async function reload(){
        lastRankedUKDate=new Intl.DateTimeFormat('en-CA',{
          timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'
        }).format(new Date());
-       updateFilters();render();
+       rememberRankedCards(data);updateFilters();render();
        const rated=originals.reduce((n,r)=>n+Number(r.original_input_coverage?.official_ratings_available||0),0);
        const runners=originals.reduce((n,r)=>n+Number(r.original_input_coverage?.active_runners||0),0);
        const missingStaff=originals.reduce((n,r)=>n+Number(r.original_input_coverage?.trainer_jockey_ids_missing||0),0);
@@ -2677,6 +2713,10 @@ async function reload(){
         data.connection_problem==='RACING_API_ACCESS_DENIED';
      refreshControls();
      networkFailures=0;
+     if(restoreRankedCards()){
+       get('loaded-time').textContent=get('loaded-time').textContent.replace('checking for updates','update unavailable');
+       status('Live source unavailable · saved same-day rankings shown. Prices and declarations are not verified as current.',true);return;
+     }
      entries=[];updateFilters();
      const explain=racingSourceBlocked?
        'Racing API access denied (HTTP 401). Account, plan or credentials require attention. Free racecards were also unavailable. Repeated scans cannot restore access.':
@@ -2721,8 +2761,9 @@ async function reload(){
  }catch(err){
    if(seq!==reloadSeq||requestDay!==day)return;
    if(/session_expired|unauthorised/.test(err.message)){
-     token='';localStorage.removeItem(KEY);authUi();
+     token='';localStorage.removeItem(KEY);clearRankedCardCache();authUi();
    }
+   if(token&&restoreRankedCards())get('loaded-time').textContent=get('loaded-time').textContent.replace('checking for updates','update unavailable');
    const transient=Boolean(token)&&
      (/Failed to fetch|NetworkError|Load failed|AbortError|timed out/i.test(err.message)||
       err.name==='TypeError'||err.name==='AbortError');
@@ -2988,7 +3029,7 @@ for(const b of strategyTabs){
 }
 selectStrategy('rankings');
 
-authUi();if(token){loadLayOpportunities();reload().then(resumeFreshScanStatus);}
+authUi();if(token){restoreRankedCards();loadLayOpportunities();reload().then(resumeFreshScanStatus);}else clearRankedCardCache();
 setInterval(()=>{
  if(!token||loading||day!=='today')return;
  if(freeRacecards){
