@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-11-30-longshot-10-to-1">
+<meta name="pif-build" content="2026-11-30-five-section-navigation">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -482,6 +482,19 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 .longshot-empty{color:var(--muted);font-size:12px}
 @media(max-width:420px){.longshot-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.longshot-name{font-size:14px}}
 
+
+/* Compact mobile section navigation; one panel visible, no duplicated IDs. */
+.strategy-tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin:12px 0;padding:8px;background:var(--bg);border:1px solid var(--line);border-radius:12px}
+.strategy-tabs button{grid-column:span 2;min-height:44px;padding:8px 5px;line-height:1.22;font-size:12px;white-space:normal;overflow-wrap:normal}
+.strategy-tabs button:nth-child(n+4){grid-column:span 3}
+.strategy-tabs button[aria-selected="false"]{background:#19384d;color:var(--ink);border-color:#47617a}
+.strategy-tabs button[aria-selected="true"]{background:var(--mint);color:#063229;border-color:#4bb799}
+.strategy-tabs button:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+.strategy-panel[hidden],#strategy-date-controls[hidden],#strategy-refresh-controls[hidden],#strategy-started-control[hidden]{display:none!important}
+#panel-rankings h2{margin-top:12px!important}
+#panel-lays .lay-board{margin-top:0}
+@media(min-width:680px){.strategy-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}.strategy-tabs button,.strategy-tabs button:nth-child(n+4){grid-column:span 1;font-size:13px}}
+
 </style>
 </head>
 <body>
@@ -505,26 +518,61 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 </form>
 </section>
 <section id="application" hidden>
-<div class="tabs" role="group" aria-label="Race date">
+<nav class="strategy-tabs" role="tablist" aria-label="PIF Racing sections"><button id="tab-rankings" role="tab" type="button" data-strategy="rankings" aria-controls="panel-rankings" aria-selected="true" tabindex="0">Race Rankings</button><button id="tab-longshots" role="tab" type="button" data-strategy="longshots" aria-controls="panel-longshots" aria-selected="false" tabindex="-1">10/1+ Longshots</button><button id="tab-purchase" role="tab" type="button" data-strategy="purchase" aria-controls="panel-purchase" aria-selected="false" tabindex="-1">Purchase Price Watch</button><button id="tab-lays" role="tab" type="button" data-strategy="lays" aria-controls="panel-lays" aria-selected="false" tabindex="-1">Lay Opportunities</button><button id="tab-results" role="tab" type="button" data-strategy="results" aria-controls="panel-results" aria-selected="false" tabindex="-1">Performance &amp; Results</button></nav>
+<div id="strategy-date-controls"><div class="tabs" role="group" aria-label="Race date">
 <button type="button" class="selected" data-day="today">Today</button>
 <button type="button" data-day="tomorrow">Tomorrow</button>
 </div>
-<div class="row"><button id="reload" class="secondary" type="button">Refresh racecards</button><button id="fresh-scan" type="button">Fresh scan today</button><button id="toggle-races" class="secondary" type="button" hidden>Collapse all races</button><span id="loaded-time" class="meta"></span></div>
+</div>
+<div id="strategy-refresh-controls"><div class="row"><button id="reload" class="secondary" type="button">Refresh racecards</button><button id="fresh-scan" type="button">Fresh scan today</button><span id="loaded-time" class="meta"></span></div>
 <div id="fresh-scan-feedback" role="status" aria-live="polite" hidden></div>
 <p class="meta" id="fresh-scan-note">Daily racecards · V1 CatBoost · Recorded form and bookmaker reference odds.</p>
+</div>
+<div id="strategy-started-control"><label class="row" style="display:flex;align-items:center;gap:8px;font-size:12px;margin:11px 0"><input id="show-started" type="checkbox" style="width:auto;min-width:16px" /> Show races already off (for review)</label>
+
+</div>
+<section id="panel-rankings" class="strategy-panel" role="tabpanel" aria-labelledby="tab-rankings">
 <div class="filters">
 <div><label for="course">Racecourse</label><select id="course"><option value="all">All courses</option></select></div>
 <div><label for="code">Race type</label><select id="code"><option value="all">All types</option></select></div>
 </div>
-<label class="row" style="display:flex;align-items:center;gap:8px;font-size:12px;margin:11px 0"><input id="show-started" type="checkbox" style="width:auto;min-width:16px" /> Show races already off (for review)</label>
-
-<details class="card"><summary style="cursor:pointer;font-weight:700">Experimental lay research (optional)</summary><section class="card lay-board" id="lay-board" aria-label="Daily lay research">
+<div class="row" style="margin-top:10px"><button id="toggle-races" class="secondary" type="button" hidden>Collapse all races</button></div>
+<h2 style="margin:18px 0 8px">V1 CatBoost · Complete race rankings</h2>
+<p class="ew-guide" id="back-price-warning">Full-field rankings. Missing information is flagged, never estimated.</p>
+<div id="odds-price-source" class="ew-guide"></div>
+<div id="priced-ew-cards" hidden></div>
+<div id="summary">Loading racecards…</div>
+<div id="value-trial-list"></div>
+<div id="races"></div>
+</section>
+<section id="panel-longshots" class="strategy-panel" role="tabpanel" aria-labelledby="tab-longshots" hidden>
+<section class="card longshot-panel" id="longshot-panel" aria-label="10 to 1 and bigger longshot research">
+ <div class="longshot-head"><h2>10/1+ Longshot Scanner</h2></div>
+ <p class="meta">CatBoost ranking versus current prices · every race · no daily cap.</p>
+ <div id="longshot-body" class="longshot-empty">Loading longshot research with today's racecards…</div>
+ <div id="longshot-feedback" class="meta" role="status" aria-live="polite"></div>
+</section>
+</section>
+<section id="panel-purchase" class="strategy-panel" role="tabpanel" aria-labelledby="tab-purchase" hidden>
+<section class="card longshot-panel" id="purchase-price-watch" aria-label="Purchase Price Watch">
+ <div class="longshot-head"><h2>Purchase Price Watch</h2></div>
+ <p class="meta">Independent bloodstock research · not part of CatBoost rankings.</p>
+ <div id="purchase-watch-status" class="meta" role="status" aria-live="polite">Waiting for racecards.</div>
+ <div id="purchase-watch-body"></div>
+ <details><summary>Research results · this device</summary><div id="purchase-watch-ledger"></div></details>
+ <p class="meta">Sales data is manually verified for now; there is no automatic auction feed. Unknown prices are never treated as zero. <a href="https://www.irishracing.com/racecards" target="_blank" rel="noopener noreferrer">Irish Racing</a> · <a href="https://www.tattersalls.com/" target="_blank" rel="noopener noreferrer">Tattersalls</a> · <a href="https://www.goffs.com/" target="_blank" rel="noopener noreferrer">Goffs</a></p>
+</section>
+</section>
+<section id="panel-lays" class="strategy-panel" role="tabpanel" aria-labelledby="tab-lays" hidden>
+<section class="card lay-board" id="lay-board" aria-label="Daily lay research">
  <div class="lay-header"><h2>Lay Candidates · Today</h2><button type="button" class="secondary" id="lay-refresh">Check Betfair</button></div>
  <p class="lay-message">The horses below are potential lays to research, not verified trades. Quoted odds are bookmaker win prices, not Betfair lay offers.</p>
  <div id="lay-bookmaker-watch"></div>
  <div id="lay-status" class="meta" role="status" aria-live="polite">Checking Betfair...</div>
  <div class="lay-items" id="lay-items"></div>
-</section></details>
+</section>
+</section>
+<section id="panel-results" class="strategy-panel" role="tabpanel" aria-labelledby="tab-results" hidden>
 <div id="forward-record" class="card"><details><summary>Research results &amp; testing (optional)</summary><p>Checking results tracking status…</p></details></div>
 <details class="card" id="betfair-history-panel" style="margin:12px 0">
  <summary style="cursor:pointer;font-weight:700">My Betfair results · private</summary>
@@ -543,31 +591,11 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
  <div id="v1-performance-body" role="status" aria-live="polite" class="meta">Loading automatic performance records…</div>
 </section>
 <details class="card" id="historical-rank-results"><summary style="cursor:pointer;font-weight:700">Recovered historical model results</summary><div id="historical-rank-body" class="meta">Loading archived results…</div></details>
-<section class="card longshot-panel" id="purchase-price-watch" aria-label="Purchase Price Watch">
- <div class="longshot-head"><h2>Purchase Price Watch</h2></div>
- <p class="meta">Independent bloodstock research · not part of CatBoost rankings.</p>
- <div id="purchase-watch-status" class="meta" role="status" aria-live="polite">Waiting for racecards.</div>
- <div id="purchase-watch-body"></div>
- <details><summary>Research results · this device</summary><div id="purchase-watch-ledger"></div></details>
- <p class="meta">Sales data is manually verified for now; there is no automatic auction feed. Unknown prices are never treated as zero. <a href="https://www.irishracing.com/racecards" target="_blank" rel="noopener noreferrer">Irish Racing</a> · <a href="https://www.tattersalls.com/" target="_blank" rel="noopener noreferrer">Tattersalls</a> · <a href="https://www.goffs.com/" target="_blank" rel="noopener noreferrer">Goffs</a></p>
-</section>
-<section class="card longshot-panel" id="longshot-panel" aria-label="10 to 1 and bigger longshot research">
- <div class="longshot-head"><h2>10/1+ Longshot Scanner</h2></div>
- <p class="meta">CatBoost ranking versus current prices · every race · no daily cap.</p>
- <div id="longshot-body" class="longshot-empty">Loading longshot research with today's racecards…</div>
- <div id="longshot-feedback" class="meta" role="status" aria-live="polite"></div>
-</section>
-<h2 style="margin:18px 0 8px">V1 CatBoost · Complete race rankings</h2>
-<p class="ew-guide" id="back-price-warning">Full-field rankings. Missing information is flagged, never estimated.</p>
-<div id="odds-price-source" class="ew-guide"></div>
-<div id="priced-ew-cards" hidden></div>
-<div id="summary">Loading racecards…</div>
-<div id="value-trial-list"></div>
-<div id="races"></div>
 <details class="card" id="original-results">
   <summary>Archived V2 · Tracked rank-one results</summary>
   <div id="original-results-body" class="meta">Open to review recorded selections and official results.</div>
 </details>
+</section>
 </section>
 <div id="status" role="status" aria-live="polite"></div>
 <footer>
@@ -2883,6 +2911,37 @@ get('purchase-price-watch').addEventListener('click',e=>{
  d.ledger.push({race:String(r.race_id),id:String(x.h.horse_id),horse:x.h.horse,label:r.course+' '+new Date(off).toLocaleString('en-GB',{timeZone:'Europe/London'}),off,recorded:Date.now(),sale:{...x.s},fullField:result.complete,ratio:result.ratio,result:'pending',sp:null});
  if(purchaseSave(d))renderPurchaseWatch(freeRacecards,true);
 });
+
+
+let activeStrategy='rankings';
+const strategyTabs=[...document.querySelectorAll('[data-strategy]')];
+function selectStrategy(id,focus=false){
+ if(!strategyTabs.some(b=>b.dataset.strategy===id))return;
+ activeStrategy=id;
+ for(const b of strategyTabs){
+  const active=b.dataset.strategy===id;
+  b.setAttribute('aria-selected',String(active));b.tabIndex=active?0:-1;
+  get('panel-'+b.dataset.strategy).hidden=!active;
+  if(active&&focus)b.focus();
+ }
+ const raceDay=['rankings','longshots','purchase'].includes(id);
+ get('strategy-date-controls').hidden=!raceDay;
+ get('strategy-refresh-controls').hidden=id==='lays';
+ get('strategy-started-control').hidden=!['rankings','purchase'].includes(id);
+ if(id==='purchase')renderPurchaseWatch(freeRacecards,true);
+ if(id==='longshots')renderLongshotPanel();
+}
+for(const b of strategyTabs){
+ b.addEventListener('click',()=>selectStrategy(b.dataset.strategy));
+ b.addEventListener('keydown',e=>{
+  const i=strategyTabs.indexOf(b);let n=null;
+  if(e.key==='ArrowRight'||e.key==='ArrowDown')n=(i+1)%strategyTabs.length;
+  if(e.key==='ArrowLeft'||e.key==='ArrowUp')n=(i+strategyTabs.length-1)%strategyTabs.length;
+  if(e.key==='Home')n=0;if(e.key==='End')n=strategyTabs.length-1;
+  if(n!==null){e.preventDefault();selectStrategy(strategyTabs[n].dataset.strategy,true);}
+ });
+}
+selectStrategy('rankings');
 
 authUi();if(token){loadLayOpportunities();reload().then(resumeFreshScanStatus);}
 setInterval(()=>{
