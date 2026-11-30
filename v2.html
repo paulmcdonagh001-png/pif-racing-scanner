@@ -538,6 +538,10 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
  <div id="betfair-audit-results"></div>
 </details>
 
+<section class="card" id="active-v1-results">
+ <h2>Performance · CatBoost Rankings</h2>
+ <div id="v1-performance-body" role="status" aria-live="polite" class="meta">Loading automatic performance records…</div>
+</section>
 <section class="card longshot-panel" id="purchase-price-watch" aria-label="Purchase Price Watch">
  <div class="longshot-head"><h2>Purchase Price Watch</h2></div>
  <p class="meta">Independent bloodstock research · not part of CatBoost rankings.</p>
@@ -2205,6 +2209,41 @@ get('longshot-panel').addEventListener('change',event=>{
  if(storeLongshotPaper(records))renderLongshotPanel();
 });
 
+
+function renderV1Performance(data){
+ const el=get('v1-performance-body');if(!el)return;
+ if(!data||data.status!=='ACTIVE_V1_FORWARD_ONLY'){
+  el.textContent='Automatic CatBoost performance records currently unavailable.';return;
+ }
+ const rows=Array.isArray(data.rank_rows)?data.rank_rows:[];
+ const top=rows.find(r=>r.rank===1);
+ const pct=(a,b)=>b?((100*a/b).toFixed(1)+'%'):'—';
+ const count=(x)=>Number(x)||0;
+ const fmt=(x)=>escapeHtml(count(x));
+ const resultsTable=(rs,label)=>'<div style="overflow-x:auto"><table class="forward-model-table"><thead><tr><th>'+label+'</th><th>Settled</th><th>1st</th><th>2nd</th><th>3rd</th><th>Top 3</th></tr></thead><tbody>'+
+ rs.map(r=>'<tr><td>'+escapeHtml(r.rank!=null?'#'+r.rank:r.code)+'</td><td>'+fmt(r.settled)+'</td><td>'+fmt(r.first)+'</td><td>'+fmt(r.second)+'</td><td>'+fmt(r.third)+'</td><td>'+escapeHtml(pct(r.top_three,r.settled))+'</td></tr>').join('')+'</tbody></table></div>';
+ const metrics=top?'<p><strong>'+fmt(top.first)+' winners / '+fmt(top.settled)+' settled ('+pct(top.first,top.settled)+')</strong></p>'+
+ '<p>2nd: '+fmt(top.second)+' · 3rd: '+fmt(top.third)+' · Top three: '+fmt(top.top_three)+' ('+pct(top.top_three,top.settled)+')</p>'+
+ '<p class="meta">'+fmt(top.pending)+' awaiting result · '+fmt(top.unmatched)+' unmatched · '+fmt(top.sp_count)+' with official SP'+
+ (top.sp_count?' · £1 win SP ROI '+escapeHtml(pct(top.sp_profit,top.sp_count)):'')+'</p>':'<p>No genuine pre-race CatBoost rankings recorded yet.</p>';
+ const groups=Object.entries(data.longshots||{});
+ const outs=groups.map(([v,g])=>{
+  const t=g.total||{};
+  const band=Object.entries(g.bands||{}).map(([code,r])=>({code,...r}));
+  return '<h3>'+escapeHtml(v.includes('20261130-v3')?'10/1+':v)+'</h3>'+
+   '<p>'+fmt(t.recorded)+' recorded · '+fmt(t.settled)+' settled · '+fmt(t.first)+' winners · '+fmt(t.top_three)+' top-three finishes ('+pct(t.top_three,t.settled)+')</p>'+
+   '<p class="meta">'+fmt(t.pending)+' pending · '+fmt(t.unmatched)+' unmatched · '+fmt(t.sp_count)+' official SP records'+
+   (t.sp_count?' · £1 win SP ROI '+escapeHtml(pct(t.sp_profit,t.sp_count)):'')+'</p>'+resultsTable(band,'Odds band');
+ }).join('');
+ el.innerHTML='<p class="meta">From '+escapeHtml(data.first_day||'first recorded race')+' · '+fmt(data.race_count)+' races frozen before the off</p>'+
+ '<h3>Our number one horse</h3>'+metrics+
+ '<p><strong>Winner in our top three ranks:</strong> '+fmt(data.winner_in_top_three_ranks)+' / '+fmt(data.winner_matched_races)+' ('+pct(data.winner_in_top_three_ranks,data.winner_matched_races)+')</p>'+
+ '<details><summary>Every model rank · first, second, third</summary>'+resultsTable(rows,'Rank')+'</details>'+
+ '<details><summary>Rank one by race type</summary>'+resultsTable(data.rank_one_by_code||[],'Race type')+'</details>'+
+ '<h3>Longshot results · automatic</h3>'+(outs||'<p>No automatic longshot observations recorded yet.</p>')+
+ '<p class="meta">Only genuine saved pre-race forecasts. Top-three finish is not necessarily a bookmaker-paid place. SP return is a hypothetical £1 win return, not actual betting profit. Earlier V2 and manual records are separate.</p>';
+}
+
 function render(){
  renderLongshotPanel();
  renderPurchaseWatch();
@@ -2456,6 +2495,7 @@ async function reload(){
    }
    if(data.status==='FREE_RACECARDS_ONLY'){
      freeRacecards=data;
+     renderV1Performance(data.active_v1_performance);
      racingSourceBlocked=true; // Full paid Standard refresh is not available.
      refreshControls();
      networkFailures=0;
