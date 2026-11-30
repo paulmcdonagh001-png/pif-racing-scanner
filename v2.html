@@ -619,14 +619,20 @@ function clearRankedCardCache(){
 function cacheSessionExpiry(){
  try{const x=JSON.parse(localStorage.getItem(KEY)||'null');return x?.session_token===token&&Date.parse(x.expires_at)>Date.now()?x.expires_at:null}catch(_){return null}
 }
+function cachedDisplayQuote(q){
+ if(!q||!Number.isFinite(Number(q.decimal))||Number(q.decimal)<=1||!q.source)return null;
+ const at=Date.parse(q.quote_utc||'');
+ if(!Number.isFinite(at)||Date.now()-at>30*60000||at>Date.now()+60000)return null;
+ return {decimal:Number(q.decimal),source:String(q.source),quote_utc:q.quote_utc};
+}
 function rememberRankedCards(data){
  if(!token||data.active_ranking_model!=='V1_CATBOOST61'||!entries.some(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank))))return;
  const observed=Date.parse(data.observed_utc||'');
  const expiry=cacheSessionExpiry();
  if(!expiry||!Number.isFinite(observed))return;
  // Store only research cards, not authentication credentials or account history.
- // Strip market quotes from all cached runner rows; only a fresh response can restore them.
- const clean=h=>({...h,quote:null});
+ // Keep a timestamped display-only reference, never a current quote or strategy input.
+ const clean=h=>({...h,last_display_quote:cachedDisplayQuote(h.quote||h.last_display_quote),quote:null});
  const cards=entries.map(r=>({...r,all_runners:(r.all_runners||[]).map(clean),top_three:(r.top_three||[]).map(clean)}));
  try{sessionStorage.setItem(RANKED_CARD_CACHE+'-'+day,JSON.stringify({model:'V1_CATBOOST61',day,ukDate:ukDate(),observed,expiry,cards}))}catch(_){}
 }
@@ -1025,7 +1031,7 @@ function v1RankExplanation(h,race){
   '<div style="font-weight:700;margin:4px 0">'+intro+'</div>'+
   (all.length?'<div style="color:#17663b;font-weight:700;margin-top:8px">What helps its ranking</div>'+plain(positives,'+')+
   '<div style="color:#a52a32;font-weight:700;margin-top:8px">What works against it</div>'+plain(negatives,'−'):'<div>Detailed factor breakdown unavailable.</div>')+
-  (uncertainFactors.length?'<div class="low-history"><strong>Unverified or incomplete evidence</strong><div>These inputs also affect the model, but are not confirmed comparative strengths or weaknesses.</div>'+uncertainFactors.map(t=>'<div>'+escapeHtml(t[0]==='Distance suitability'?'Distance — suitability unverified':t[0]==='Ground suitability'?'Going — suitability unverified':t[0])+' · '+(t[1]>0?'raises':'reduces')+' relative model score</div>').join('')+'</div>':'')+
+  (uncertainFactors.length?'<details class="horse-extended" style="color:#34515e"><summary>Unverified inputs ('+uncertainFactors.length+')</summary><div>These are model effects, not proven racing strengths or weaknesses.</div>'+uncertainFactors.map(t=>'<div>'+escapeHtml(t[0]==='Distance suitability'?'Distance — suitability unverified':t[0]==='Ground suitability'?'Going — suitability unverified':t[0])+' · '+(t[1]>0?'raises':'reduces')+' relative model score</div>').join('')+'</details>':'')+
   (missing.length?'<details class="horse-extended" style="color:#34515e"><summary>Missing information</summary><div>'+missing.map(t=>'<div>'+escapeHtml(t)+'</div>').join('')+'</div></details>':'')+
   '<div style="font-size:12px;color:#34515e;margin:8px 0">Shown strengths and weaknesses are comparative model effects with recorded evidence on both runners. Missing information is listed separately and can still influence the model.</div>'+
   '<details class="horse-extended" style="color:#34515e"><summary>Technical breakdown (optional)</summary><div>Model score difference versus '+rival+': '+escapeHtml(fmt(gap))+' (not a winning chance).</div>'+
@@ -1093,9 +1099,11 @@ function row(h,raceType,race){
    (priorDiscipline==='NH Flat'||priorDiscipline==='Hurdle')?
    priorDiscipline+': '+priorStarts+' previous runs'+
    (priorWins!==null?' · '+priorWins+' wins':''):'';
- const price=numeric(h.quote?.decimal);
+ const savedQuote=!h.quote?cachedDisplayQuote(h.last_display_quote):null;
+ const shownQuote=h.quote||savedQuote;
+ const price=numeric(shownQuote?.decimal);
  const hasPrice=price!==null&&price>1;
- const source=hasPrice?String(h.quote?.source||'Quoted'):'No quote';
+ const source=hasPrice?String(shownQuote?.source||'Quoted'):'No quote';
  const marketNames={ladbrokes_uk:'Ladbrokes',williamhill:'William Hill',
    betway_uk:'Betway',paddypower:'Paddy Power',skybet:'Sky Bet'};
  const partialQuote=hasPrice&&
@@ -1104,7 +1112,7 @@ function row(h,raceType,race){
    marketNames[source]+' · decimal':
    source==='Betfair Exchange'?'Betfair · decimal':
    source==='Bet365'?'Bet365 · decimal':source+' · decimal';
- const priceSource=priceSourceBase+(partialQuote?' · partial field':' · reference only');
+ const priceSource=savedQuote?priceSourceBase+' · last seen '+new Date(savedQuote.quote_utc).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'})+' · not current':priceSourceBase+(partialQuote?' · partial field':' · reference only');
  const age=String(h.runner_age||'').trim(), stall=numeric(h.draw);
  const rating=numeric(facts.official_rating), days=numeric(facts.days_since_last);
  const apiPR=numeric(h.provider_performance_rating), apiSR=numeric(h.provider_speed_rating);
@@ -1477,7 +1485,7 @@ function row(h,raceType,race){
      '<div class="horse-context">T: '+escapeHtml(h.trainer_name||'Unknown')+meetingCountHtml+'</div>')+
     miniForm+travelHtml+
     (claimSummary?'<div class="horse-context claim-context">'+escapeHtml(claimSummary)+'</div>':'')+'</div>'+
-   '<div class="horse-price'+(hasPrice?'':' horse-price-empty')+'"><strong>'+
+   '<div class="horse-price'+(hasPrice&&!savedQuote?'':' horse-price-empty')+'"><strong>'+
     (hasPrice?price.toFixed(2):'—')+'</strong><small>'+
     escapeHtml(hasPrice?priceSource:'No verified quote')+'</small></div>'+
   '</div>'+
@@ -2444,7 +2452,7 @@ function render(){
  '</div>'+
  '<div class="meeting-actions"><small class="meta">'+(Date.parse(r.off_utc)<=now?'Off · result pending':'Research only')+'</small>'+
  '<span class="meeting-control"><span class="meeting-open">Hide race</span><span class="meeting-closed">Show race</span><span class="meeting-arrow" aria-hidden="true">⌄</span></span></div></summary>'+
- (!hasQuotedRunner?'<div class="no-quote-race-note">No verified bookmaker quotes for this race; original rankings use form only.</div>':'')+
+ (!hasQuotedRunner?'<div class="no-quote-race-note">No current bookmaker quotes verified. Any last-seen prices are historical references only.</div>':'')+
  (r.all_runners||r.top_three||[]).map(h=>row(h,r.type,r)).join('')+
  raceNotes(r)+
  (r.display_selection_strategy==='RANKINGS_ONLY_NO_BET'?'':marketDisagreement(r)+marketPanel(r))+
@@ -2677,6 +2685,17 @@ async function reload(){
        const byId=new Map(originals.map(x=>[String(x.race_id||''),x]));
        // Never silently omit today's races just because their history, OR,
        // identity match or staff input is unavailable.
+       const previous=new Map(entries.map(r=>[String(r.race_id||''),r]));
+       for(const r of originals){
+         const before=previous.get(String(r.race_id||''));
+         if(!before||String(before.off_utc)!==String(r.off_utc))continue;
+         const old=new Map((before.all_runners||[]).map(h=>[String(h.horse_id),h]));
+         for(const h of r.all_runners||[]){
+           if(h.quote)continue;
+           const p=old.get(String(h.horse_id));
+           if(p&&p.horse===h.horse)h.last_display_quote=cachedDisplayQuote(p.quote||p.last_display_quote);
+         }
+       }
        entries=(data.races||[]).map(r=>byId.get(String(r.race_id||''))||{
          ...r,
          all_runners:[],top_three:[],field_size:r.declared_runners||'—',
