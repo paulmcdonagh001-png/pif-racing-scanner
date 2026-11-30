@@ -538,6 +538,14 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
  <div id="betfair-audit-results"></div>
 </details>
 
+<section class="card longshot-panel" id="purchase-price-watch" aria-label="Purchase Price Watch">
+ <div class="longshot-head"><h2>Purchase Price Watch</h2></div>
+ <p class="meta">Independent bloodstock research · not part of CatBoost rankings.</p>
+ <div id="purchase-watch-status" class="meta" role="status" aria-live="polite">Waiting for racecards.</div>
+ <div id="purchase-watch-body"></div>
+ <details><summary>Research results · this device</summary><div id="purchase-watch-ledger"></div></details>
+ <p class="meta">Sales data is manually verified for now; there is no automatic auction feed. Unknown prices are never treated as zero. <a href="https://www.irishracing.com/racecards" target="_blank" rel="noopener noreferrer">Irish Racing</a> · <a href="https://www.tattersalls.com/" target="_blank" rel="noopener noreferrer">Tattersalls</a> · <a href="https://www.goffs.com/" target="_blank" rel="noopener noreferrer">Goffs</a></p>
+</section>
 <section class="card longshot-panel" id="longshot-panel" aria-label="20 to 1 and bigger longshot research">
  <div class="longshot-head"><h2>20/1+ Longshot Scanner</h2></div>
  <p class="meta">CatBoost ranking versus current prices · every race · no daily cap.</p>
@@ -2196,6 +2204,7 @@ get('longshot-panel').addEventListener('change',event=>{
 
 function render(){
  renderLongshotPanel();
+ renderPurchaseWatch();
  const cv=get('course').value,typ=get('code').value;
  const matches=entries.filter(x=>(cv==='all'||x.course===cv)&&(typ==='all'||raceGroup(x)===typ));
  const now=Date.now(),showStarted=get('show-started').checked;
@@ -2258,6 +2267,7 @@ function render(){
 }
 
 function renderFreeRacecards(data){
+ renderPurchaseWatch(data);
  // Today: official Free racecards; optional licensed bookmaker prices;
  // own PIF form as a separate research signal (never a proven betting edge).
  const listed=Array.isArray(data.races)?data.races:[];
@@ -2695,6 +2705,119 @@ async function loadLayOpportunities(){
  }
 }
 get('lay-refresh').addEventListener('click',loadLayOpportunities);
+
+
+const purchaseWatchKey='pif-purchase-price-watch-v1';
+let purchaseWatchSignature='';
+function purchaseRead(){
+ try{const d=JSON.parse(localStorage.getItem(purchaseWatchKey)||'{}');return {sales:Array.isArray(d.sales)?d.sales:[],ledger:Array.isArray(d.ledger)?d.ledger:[]}}catch(_){return {sales:[],ledger:[]}}
+}
+function purchaseSave(d){try{localStorage.setItem(purchaseWatchKey,JSON.stringify(d));return true}catch(_){get('purchase-watch-status').textContent='Unable to save on this device.';return false}}
+function purchaseField(r){
+ const a=Array.isArray(r.declared_field)&&r.declared_field.length?r.declared_field:(r.all_runners||[]);
+ return a.filter(h=>h&&h.horse_id&&h.horse&&!h.non_runner&&!h.is_non_runner&&!/^(NR|NON_RUNNER|NON-RUNNER)$/i.test(String(h.status||'')));
+}
+function purchaseSale(d,id,off){
+ return d.sales.filter(s=>s.id===id&&Date.parse(s.date+'T23:59:59Z')<off&&Number.isFinite(s.amount)&&s.amount>0)
+ .sort((a,b)=>b.date.localeCompare(a.date)||b.recorded-a.recorded)[0]||null;
+}
+function purchaseGBP(s){return s&&(s.currency==='GBP'?s.amount:s.gbp)>0?Number(s.currency==='GBP'?s.amount:s.gbp):null}
+function purchaseCompare(field,d,off,expected){
+ const rows=field.map(h=>{const s=purchaseSale(d,String(h.horse_id),off);return {h,s,gbp:purchaseGBP(s)}});
+ const known=rows.filter(x=>x.gbp!==null).sort((a,b)=>b.gbp-a.gbp);
+ const complete=Number.isInteger(expected)&&expected===field.length&&field.length>1&&known.length===field.length;
+ const ratio=known.length>1?known[0].gbp/known[1].gbp:null;
+ return {rows,known,complete,ratio,leader:known[0]||null,flags:known.filter(x=>x.gbp>=200000||(complete&&x===known[0]&&ratio>=2))};
+}
+function purchaseLabel(s){
+ return (s.currency==='GBP'?'£':s.currency==='EUR'?'€':'')+s.amount.toLocaleString('en-GB')+(s.currency==='GNS'?' gns':'')+' · '+s.date;
+}
+function purchaseRaceList(data){
+ const raw=Array.isArray(data?.races)?data.races:[];
+ const ranked=Array.isArray(data?.original_model_races)?data.original_model_races:entries;
+ const map=new Map(ranked.map(r=>[String(r.race_id),r]));
+ return (raw.length?raw.map(r=>({...map.get(String(r.race_id)),...r,all_runners:map.get(String(r.race_id))?.all_runners||r.all_runners})):entries)
+ .filter(r=>r.race_id&&Number.isFinite(Date.parse(r.off_utc||'')));
+}
+function renderPurchaseWatch(data=freeRacecards,force=false){
+ const body=get('purchase-watch-body');if(!body)return;
+ const d=purchaseRead(),races=purchaseRaceList(data);
+ const signature=JSON.stringify([day,races.map(r=>[r.race_id,r.off_utc,purchaseField(r).map(h=>h.horse_id)]),d,get('show-started').checked]);
+ if(!force&&signature===purchaseWatchSignature)return;
+ purchaseWatchSignature=signature;
+ const open=new Set([...body.querySelectorAll('details[data-purchase-race][open]')].map(e=>e.dataset.purchaseRace));
+ let total=0,priced=0,flagged=0;
+ const cards=races.filter(r=>get('show-started').checked||day!=='today'||Date.parse(r.off_utc)>Date.now()).map(r=>{
+  const field=purchaseField(r),off=Date.parse(r.off_utc);
+  const expected=Number(r.declared_runners||r.field_size);
+  const result=purchaseCompare(field,d,off,expected);
+  total+=field.length;priced+=result.rows.filter(x=>x.s).length;flagged+=result.flags.length;
+  const raceId=String(r.race_id),label=britishTime(r.off_utc)+' · '+r.course;
+  const highlight=result.flags.map(x=>escapeHtml(x.h.horse)+' · '+escapeHtml(purchaseLabel(x.s))).join('<br>');
+  const comparison=result.complete?'Full field compared'+(result.ratio?' · most expensive '+result.ratio.toFixed(1)+'× next':''):
+    'Partial coverage · cannot establish most expensive runner'+(result.ratio?' · known-price ratio '+result.ratio.toFixed(1)+'×':'');
+  return '<details class="ew-race" data-purchase-race="'+escapeHtml(raceId)+'"'+(open.has(raceId)||result.flags.length?' open':'')+'><summary style="cursor:pointer;font-weight:700">'+escapeHtml(label)+' · '+result.rows.filter(x=>x.s).length+'/'+(Number.isInteger(expected)&&expected>0?expected:field.length)+' prices'+(result.flags.length?' · '+result.flags.length+' flagged':'')+'</summary>'+
+    '<p class="meta">'+escapeHtml(r.race_name||r.type||'')+' · '+escapeHtml(comparison)+'</p>'+
+    (highlight?'<p style="font-weight:700;color:#86efac">'+highlight+'</p>':'')+
+    result.rows.map(x=>{
+     const h=x.h,s=x.s,flag=result.flags.includes(x),id=String(h.horse_id);
+     const frozen=d.ledger.some(z=>z.race===raceId&&z.id===id);
+     return '<div class="longshot-item"><strong>'+escapeHtml(h.horse)+'</strong> · '+(s?escapeHtml(purchaseLabel(s)):'Price unknown')+
+       (s&&x.gbp!==null&&s.currency!=='GBP'?' · £'+x.gbp.toLocaleString('en-GB')+' equivalent':'')+
+       (flag?' <span class="longshot-label extra">Purchase-price flag</span>':'')+
+       (s?'<p class="meta"><a href="'+escapeHtml(s.source)+'" target="_blank" rel="noopener noreferrer">Sale evidence</a></p>':'')+
+       (flag&&off>Date.now()&&!frozen?'<button type="button" class="secondary" data-purchase-freeze="'+escapeHtml(id)+'" data-race="'+escapeHtml(raceId)+'">Record paper observation</button>':frozen?'<p class="meta">Pre-race observation recorded</p>':'')+
+       '<details><summary>Record verified sale</summary><form data-purchase-sale="'+escapeHtml(id)+'" data-race="'+escapeHtml(raceId)+'"><div class="longshot-fields">'+
+       '<label>Sale amount<input name="amount" type="number" min="1" max="100000000" required></label>'+
+       '<label>Currency<select name="currency"><option value="GBP">GBP</option><option value="EUR">EUR</option><option value="GNS">Guineas</option></select></label>'+
+       '<label>Sale date<input name="date" type="date" required></label>'+
+       '<label>GBP equivalent (EUR; optional)<input name="gbp" type="number" min="1" max="100000000"></label>'+
+       '<label>Sale evidence URL<input name="source" type="url" required placeholder="https://..."></label>'+
+       '</div><label><input type="checkbox" required style="width:auto"> Confirmed sold, not unsold or bought back; horse identity checked.</label>'+
+       '<button type="submit">Save verified sale</button></form>'+
+       '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q='+encodeURIComponent(h.horse+' horse sale site:irishracing.com')+'">Find sales history</a></details></div>';
+    }).join('')+(field.length?'':'<p class="meta">Full runner list unavailable.</p>')+'</details>';
+ }).join('');
+ get('purchase-watch-status').textContent=races.length?flagged+' flagged · '+priced+'/'+total+' displayed runner records have sales evidence · £200k+ or twice next rival with full coverage.':'No current racecards available.';
+ body.innerHTML=cards||'<p class="meta">No upcoming races on the selected day.</p>';
+ renderPurchaseLedger(d);
+}
+function renderPurchaseLedger(d){
+ const completed=d.ledger.filter(z=>z.result==='won'||z.result==='lost');
+ const priced=completed.filter(z=>Number.isFinite(z.sp)&&z.sp>1);
+ const net=priced.reduce((n,z)=>n+(z.result==='won'?z.sp-1:-1),0);
+ get('purchase-watch-ledger').innerHTML='<p class="meta">'+d.ledger.length+' frozen · '+completed.length+' completed · '+completed.filter(z=>z.result==='won').length+' wins · '+priced.length+' settled with SP'+(priced.length?' · £1 win paper ROI '+(100*net/priced.length).toFixed(1)+'%':'')+'. Manual settlement; no historical backtest yet.</p>'+
+ d.ledger.slice().reverse().map(z=>'<div class="longshot-item"><strong>'+escapeHtml(z.horse)+'</strong> · '+escapeHtml(z.label)+' · '+escapeHtml(purchaseLabel(z.sale))+
+ '<form data-purchase-result="'+escapeHtml(z.race+'|'+z.id)+'"><div class="longshot-fields"><label>Official result<select name="result">'+[['pending','Pending'],['won','Won'],['lost','Did not win'],['void','Non-runner / void']].map(([v,t])=>'<option value="'+v+'"'+(z.result===v?' selected':'')+'>'+t+'</option>').join('')+'</select></label><label>Decimal SP (optional)<input name="sp" type="number" min="1.01" step=".01" value="'+escapeHtml(z.sp||'')+'"></label></div><button class="secondary" type="submit">Save result</button></form></div>').join('');
+}
+get('purchase-price-watch').addEventListener('submit',e=>{
+ const f=e.target;if(!(f instanceof HTMLFormElement))return;e.preventDefault();
+ const d=purchaseRead(),v=new FormData(f);
+ if(f.dataset.purchaseSale){
+  const r=purchaseRaceList(freeRacecards).find(x=>String(x.race_id)===f.dataset.race);
+  const h=r&&purchaseField(r).find(x=>String(x.horse_id)===f.dataset.purchaseSale);if(!h)return;
+  const date=String(v.get('date')),amount=Number(v.get('amount')),currency=String(v.get('currency'));
+  let url;try{url=new URL(String(v.get('source')));if(url.protocol!=='https:')throw Error()}catch(_){alert('Use an HTTPS sale evidence link.');return}
+  if(!Number.isFinite(amount)||amount<=0||!['GBP','EUR','GNS'].includes(currency)||!Number.isFinite(Date.parse(date))||Date.parse(date+'T23:59:59Z')>=Date.parse(r.off_utc)){alert('Use a genuine sale before race day.');return}
+  const gbp=currency==='GBP'?amount:currency==='GNS'?amount*1.05:Number(v.get('gbp'))||null;
+  d.sales=d.sales.filter(s=>!(s.id===String(h.horse_id)&&s.date===date));
+  d.sales.push({id:String(h.horse_id),horse:h.horse,date,amount,currency,gbp,source:url.href,recorded:Date.now()});
+ }else if(f.dataset.purchaseResult){
+  const z=d.ledger.find(z=>z.race+'|'+z.id===f.dataset.purchaseResult);if(!z||Date.now()<z.off)return;
+  z.result=String(v.get('result'));z.sp=Number(v.get('sp'))>1?Number(v.get('sp')):null;
+ }else return;
+ if(purchaseSave(d))renderPurchaseWatch(freeRacecards,true);
+});
+get('purchase-price-watch').addEventListener('click',e=>{
+ const b=e.target.closest('button[data-purchase-freeze]');if(!b)return;
+ const d=purchaseRead(),r=purchaseRaceList(freeRacecards).find(x=>String(x.race_id)===b.dataset.race);
+ if(!r)return;const off=Date.parse(r.off_utc);if(!(off>Date.now()))return;
+ const result=purchaseCompare(purchaseField(r),d,off,Number(r.declared_runners||r.field_size));
+ const x=result.flags.find(x=>String(x.h.horse_id)===b.dataset.purchaseFreeze);
+ if(!x||d.ledger.some(z=>z.race===String(r.race_id)&&z.id===String(x.h.horse_id)))return;
+ d.ledger.push({race:String(r.race_id),id:String(x.h.horse_id),horse:x.h.horse,label:r.course+' '+new Date(off).toLocaleString('en-GB',{timeZone:'Europe/London'}),off,recorded:Date.now(),sale:{...x.s},fullField:result.complete,ratio:result.ratio,result:'pending',sp:null});
+ if(purchaseSave(d))renderPurchaseWatch(freeRacecards,true);
+});
 
 authUi();if(token){loadLayOpportunities();reload().then(resumeFreshScanStatus);}
 setInterval(()=>{
