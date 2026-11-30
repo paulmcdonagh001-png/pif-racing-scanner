@@ -2820,7 +2820,7 @@ function purchaseCompare(field,d,off,expected){
  const known=rows.filter(x=>x.gbp!==null).sort((a,b)=>b.gbp-a.gbp);
  const complete=Number.isInteger(expected)&&expected===field.length&&field.length>1&&known.length===field.length;
  const ratio=known.length>1?known[0].gbp/known[1].gbp:null;
- return {rows,known,complete,ratio,leader:known[0]||null,flags:known.filter(x=>x.gbp>=200000||(complete&&x===known[0]&&ratio>=2))};
+ return {rows,known,complete,ratio,leader:known[0]||null,flags:known.filter(x=>x.gbp>=100000||(complete&&x===known[0]&&ratio>=2))};
 }
 function purchaseLabel(s){
  return (s.currency==='GBP'?'£':s.currency==='EUR'?'€':'')+s.amount.toLocaleString('en-GB')+(s.currency==='GNS'?' gns':'')+' · '+s.date;
@@ -2871,7 +2871,7 @@ function renderPurchaseWatch(data=freeRacecards,force=false){
        '<a target="_blank" rel="noopener noreferrer" href="https://www.google.com/search?q='+encodeURIComponent(h.horse+' horse sale site:irishracing.com')+'">Find sales history</a></details></div>';
     }).join('')+(field.length?'':'<p class="meta">Full runner list unavailable.</p>')+'</details>';
  }).join('');
- get('purchase-watch-status').textContent=races.length?flagged+' flagged · '+priced+'/'+total+' displayed runner records have sales evidence · £200k+ or twice next rival with full coverage.':'No current racecards available.';
+ get('purchase-watch-status').textContent=races.length?flagged+' flagged · '+priced+'/'+total+' displayed runner records have sales evidence · £100k+ or twice next rival with full coverage.':'No current racecards available.';
  body.innerHTML=cards||'<p class="meta">No upcoming races on the selected day.</p>';
  renderPurchaseLedger(d);
 }
@@ -2908,7 +2908,7 @@ get('purchase-price-watch').addEventListener('click',e=>{
  const result=purchaseCompare(purchaseField(r),d,off,Number(r.declared_runners||r.field_size));
  const x=result.flags.find(x=>String(x.h.horse_id)===b.dataset.purchaseFreeze);
  if(!x||d.ledger.some(z=>z.race===String(r.race_id)&&z.id===String(x.h.horse_id)))return;
- d.ledger.push({race:String(r.race_id),id:String(x.h.horse_id),horse:x.h.horse,label:r.course+' '+new Date(off).toLocaleString('en-GB',{timeZone:'Europe/London'}),off,recorded:Date.now(),sale:{...x.s},fullField:result.complete,ratio:result.ratio,result:'pending',sp:null});
+ d.ledger.push({race:String(r.race_id),id:String(x.h.horse_id),horse:x.h.horse,label:r.course+' '+new Date(off).toLocaleString('en-GB',{timeZone:'Europe/London'}),off,recorded:Date.now(),sale:{...x.s},rule:'GBP100K_OR_2X_FULL_FIELD',fullField:result.complete,ratio:result.ratio,result:'pending',sp:null});
  if(purchaseSave(d))renderPurchaseWatch(freeRacecards,true);
 });
 
