@@ -982,8 +982,38 @@ function v1RankExplanation(h,race){
  const fmt=v=>{const n=Number(v);return (n>=0?'+':'')+n.toFixed(3)};
  const missing=Array.isArray(x.missing)?x.missing.filter(t=>typeof t==='string'):[];
  const all=Array.isArray(x.all_features)?x.all_features.filter(t=>typeof t?.factor==='string'&&Number.isFinite(t.effect)&&Number.isFinite(t.comparison_effect)):[];
- const sums=new Map();
- for(const t of all){const g=group(t.factor);sums.set(g,(sums.get(g)||0)+t.comparison_effect);}
+ const rivalHorse=(race.all_runners||[]).find(y=>Number(y.display_rank)===Number(x.comparison_rank)&&String(y.horse)===String(x.comparison_horse));
+ const numeric=v=>v===null||v===undefined||v===''?null:(Number.isFinite(Number(v))?Number(v):null);
+ const has=v=>numeric(v)!==null&&numeric(v)>0;
+ const evidence=y=>y?.catboost_evidence||y?.evidence_facts||{};
+ const display=y=>y?.full_history_evidence_facts||y?.display_evidence_facts||y?.evidence_facts||{};
+ // A SHAP effect is not evidence that a horse has proven ability. Require
+ // matching, positive sample coverage in both the V1 model and visible facts.
+ // Unverified or one-sided inputs are shown separately, never as strengths.
+ function verified(y,g,k){
+   if(!y)return false;
+   const m=evidence(y),d=display(y);
+   switch(g){
+     case 'Distance suitability':return has(m.distance_runs)&&has(d.similar_trip_starts)&&numeric(d.similar_trip_top_three)!==null;
+     case 'Ground suitability':return has(m.going_runs)&&has(d.similar_going_starts)&&numeric(d.similar_going_top_three)!==null;
+     case 'Course record':return has(m.course_runs)&&has(d.course_starts)&&d.course_evidence_status!=='COURSE_DATA_UNAVAILABLE';
+     case 'Speed and race times':return !/fitness|course|handicap/.test(k)&&has(m.relevant_timed_runs)&&numeric(m.historical_adjusted_speed_best2)!==null;
+     case 'Trainer record':return /^trainer30_/.test(k)?has(m.trainer30_runs):/^trainer_course_/.test(k)?has(m.trainer_course_runs):false;
+     case 'Jockey record':return /^jockey30_/.test(k)?has(m.jockey30_runs):/^jockey_course_/.test(k)?has(m.jockey_course_runs):false;
+     case 'Trainer and jockey partnership':return /^trainer_jockey_/.test(k)&&has(m.trainer_jockey_runs);
+     case 'Previous race form':return has(m.prior_races);
+     case 'Age and recent activity':return k==='horse_age'?has(m.age):!/_missing$/.test(k)&&has(m.prior_races)&&numeric(m.days_since_last_history)!==null;
+     case 'Weight, rating and race class':return k==='or_diff'?has(m.or):k==='weight_versus_field_14lb'?has(m.weight_lbs):false;
+     default:return false;
+   }
+ }
+ const sums=new Map(),uncertain=new Map();
+ for(const t of all){
+   const g=group(t.factor);
+   const destination=verified(h,g,t.factor)&&verified(rivalHorse,g,t.factor)?sums:uncertain;
+   destination.set(g,(destination.get(g)||0)+t.comparison_effect);
+ }
+ const uncertainFactors=[...uncertain].filter(t=>Math.abs(t[1])>1e-8).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
  const sorted=[...sums].sort((a,b)=>Math.abs(b[1])-Math.abs(a[1]));
  const positives=sorted.filter(t=>t[1]>1e-8).slice(0,3);
  const negatives=sorted.filter(t=>t[1]<-1e-8).slice(0,3);
@@ -995,8 +1025,9 @@ function v1RankExplanation(h,race){
   '<div style="font-weight:700;margin:4px 0">'+intro+'</div>'+
   (all.length?'<div style="color:#17663b;font-weight:700;margin-top:8px">What helps its ranking</div>'+plain(positives,'+')+
   '<div style="color:#a52a32;font-weight:700;margin-top:8px">What works against it</div>'+plain(negatives,'−'):'<div>Detailed factor breakdown unavailable.</div>')+
+  (uncertainFactors.length?'<div class="low-history"><strong>Unverified or incomplete evidence</strong><div>These inputs also affect the model, but are not confirmed comparative strengths or weaknesses.</div>'+uncertainFactors.map(t=>'<div>'+escapeHtml(t[0]==='Distance suitability'?'Distance — suitability unverified':t[0]==='Ground suitability'?'Going — suitability unverified':t[0])+' · '+(t[1]>0?'raises':'reduces')+' relative model score</div>').join('')+'</div>':'')+
   (missing.length?'<details class="horse-extended" style="color:#34515e"><summary>Missing information</summary><div>'+missing.map(t=>'<div>'+escapeHtml(t)+'</div>').join('')+'</div></details>':'')+
-  '<div style="font-size:12px;color:#34515e;margin:8px 0">These are the main reasons for the model order, not a guarantee of ability or winning. Missing data can affect the result.</div>'+
+  '<div style="font-size:12px;color:#34515e;margin:8px 0">Shown strengths and weaknesses are comparative model effects with recorded evidence on both runners. Missing information is listed separately and can still influence the model.</div>'+
   '<details class="horse-extended" style="color:#34515e"><summary>Technical breakdown (optional)</summary><div>Model score difference versus '+rival+': '+escapeHtml(fmt(gap))+' (not a winning chance).</div>'+
   all.map(t=>'<div style="display:flex;justify-content:space-between;gap:6px"><span>'+escapeHtml(label(t.factor))+'</span><span>'+escapeHtml(fmt(t.effect))+' / '+escapeHtml(fmt(t.comparison_effect))+'</span></div>').join('')+'<div>SHAP: own model score effect / difference versus rival.</div></details></div></details>';
 }
