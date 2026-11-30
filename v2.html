@@ -542,6 +542,7 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
  <h2>Performance · CatBoost Rankings</h2>
  <div id="v1-performance-body" role="status" aria-live="polite" class="meta">Loading automatic performance records…</div>
 </section>
+<details class="card" id="historical-rank-results"><summary style="cursor:pointer;font-weight:700">Recovered historical model results</summary><div id="historical-rank-body" class="meta">Loading archived results…</div></details>
 <section class="card longshot-panel" id="purchase-price-watch" aria-label="Purchase Price Watch">
  <div class="longshot-head"><h2>Purchase Price Watch</h2></div>
  <p class="meta">Independent bloodstock research · not part of CatBoost rankings.</p>
@@ -2210,6 +2211,26 @@ get('longshot-panel').addEventListener('change',event=>{
 });
 
 
+
+function renderHistoricalRanks(data){
+ const el=get('historical-rank-body');if(!el)return;
+ if(!data||data.status!=='ARCHIVED_PREOFF_ONLY'){el.textContent='Historical results unavailable or awaiting deployment.';return;}
+ const pct=(a,b)=>b?(100*a/b).toFixed(1)+'%':'—';
+ const groups=data.groups||[];
+ el.innerHTML='<p class="meta">Only timestamped pre-off rankings, matched to official results. Different model versions can overlap and are not combined.</p>'+
+ (groups.length?groups.map(g=>{
+  const r=g.ranks.find(r=>r.rank===1)||{};
+  return '<details class="ew-race"><summary><strong>'+escapeHtml(g.family)+'</strong> · '+escapeHtml(r.settled||0)+' settled · '+escapeHtml(pct(r.first,r.settled))+' wins</summary>'+
+   '<p class="meta">'+escapeHtml(g.model)+' · '+escapeHtml(g.first_day)+' to '+escapeHtml(g.last_day)+'</p>'+
+   '<p>Rank 1: '+escapeHtml(r.first||0)+' first · '+escapeHtml(r.second||0)+' second · '+escapeHtml(r.third||0)+' third · '+escapeHtml(pct(r.top_three,r.settled))+' top three</p>'+
+   '<p class="meta">'+escapeHtml(r.recorded||0)+' recorded · '+escapeHtml(r.unmatched||0)+' unmatched · '+escapeHtml(r.non_runner||0)+' non-runners'+
+   (r.sp_count?' · £1 win SP ROI '+escapeHtml(pct(r.sp_profit,r.sp_count))+' ('+escapeHtml(r.sp_count)+' priced)':'')+'</p>'+
+   '<div style="overflow-x:auto"><table class="forward-model-table"><thead><tr><th>Rank</th><th>Settled</th><th>1st</th><th>2nd</th><th>3rd</th><th>Top 3</th></tr></thead><tbody>'+
+   g.ranks.map(r=>'<tr><td>#'+escapeHtml(r.rank)+'</td><td>'+escapeHtml(r.settled)+'</td><td>'+escapeHtml(r.first)+'</td><td>'+escapeHtml(r.second)+'</td><td>'+escapeHtml(r.third)+'</td><td>'+escapeHtml(pct(r.top_three,r.settled))+'</td></tr>').join('')+'</tbody></table></div></details>';
+ }).join(''):'<p>No qualifying archived predictions recovered.</p>')+
+ '<p class="meta">'+(data.coverage||[]).map(c=>escapeHtml(c.family+': '+c.status.replaceAll('_',' '))).join(' · ')+'</p>';
+}
+
 function renderV1Performance(data){
  const el=get('v1-performance-body');if(!el)return;
  if(!data||data.status!=='ACTIVE_V1_FORWARD_ONLY'){
@@ -2496,6 +2517,7 @@ async function reload(){
    if(data.status==='FREE_RACECARDS_ONLY'){
      freeRacecards=data;
      renderV1Performance(data.active_v1_performance);
+     renderHistoricalRanks(data.historical_rank_performance);
      racingSourceBlocked=true; // Full paid Standard refresh is not available.
      refreshControls();
      networkFailures=0;
