@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-12-01-class-history">
+<meta name="pif-build" content="2026-12-01-higher-class-winners">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -593,6 +593,8 @@ header{padding:3px 0 9px}
 .traffic-guide span{color:var(--signal-ink)}
 .racecard-fact .signal-note{font-size:10px;display:block;font-weight:500;color:inherit}
 .grade-wins{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
+.higher-class-highlight{display:flex;flex-direction:column;gap:2px;padding:8px 10px;margin:3px 0 9px;border-left:3px solid var(--signal-line);border-radius:5px;background:var(--signal-bg);color:var(--signal-ink);font-size:12px}
+.higher-class-highlight strong{font-size:14px}
 </style>
 </head>
 <body>
@@ -1621,18 +1623,28 @@ function row(h,raceType,race){
  const todayGrade=classLabel(grades.current||race?.race_class);
  const hasGradeHistory=!!facts.grade_history;
  const priorGrade=classLabel(hasGradeHistory?grades.previous:(facts.last_race_class||h.last_race_class));
- const classMove=grades.change==='DOWN'?['Down in grade','fact-green']:grades.change==='UP'?['Up in grade','fact-amber']:grades.change==='SAME'?['Same grade','']:['Not verified',''];
+ const classWord=todayGrade?.startsWith('Class ')?'class':'grade';
+ const classMove=grades.change==='DOWN'?['Down in '+classWord+' since last run','fact-green']:grades.change==='UP'?['Up in '+classWord+' since last run','fact-amber']:grades.change==='SAME'?['Unchanged since last run','']:['Not verified',''];
  const winsAtGrade=numeric(grades.wins_at_current);
  const gradeWins=Object.entries(grades.wins_by_grade||{}).filter(([k,v])=>classLabel(k)&&numeric(v)>0).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
  const winList=gradeWins.map(([k,v])=>classLabel(k)+' ×'+Number(v)).join(' · ');
+ // Compare only explicit matching numbered class/grade/group families.
+ const higherGradeWins=gradeWins.filter(([k,v])=>{
+   const a=classLabel(k)?.split(' '),b=todayGrade?.split(' ');
+   return a?.length===2&&b?.length===2&&a[0]===b[0]&&Number(a[1])<Number(b[1]);
+ });
+ const higherWinCount=higherGradeWins.reduce((n,[k,v])=>n+Number(v),0);
+ const higherWinList=higherGradeWins.map(([k,v])=>classLabel(k)+' ×'+Number(v)).join(' · ');
+ const higherWinHighlight=higherWinCount>0?
+   '<div class="higher-class-highlight fact-green"><strong>✓ Previous winner at a higher '+classWord+'</strong><span>'+escapeHtml(higherWinList)+' · Racing in '+escapeHtml(todayGrade)+' today</span></div>':'';
  const gradeFacts='<div class="racecard-records grade-facts">'+
-   fact('Today’s grade',todayGrade||'—')+fact(hasGradeHistory?'Last comparable grade':'Last same-type grade',priorGrade||'—')+
-   fact('Grade change',classMove[0],classMove[1],grades.change==='DOWN'?'Lower class on paper':'')+
+   fact('Today’s '+classWord,todayGrade||'—')+fact(hasGradeHistory?'Last comparable '+classWord:'Last same-type '+classWord,priorGrade||'—')+
+   fact('Since last comparable run',classMove[0],classMove[1])+
    '</div><div class="racecard-records grade-wins">'+
-   fact('Wins at today’s grade',winsAtGrade!==null?String(winsAtGrade):'—',winsAtGrade>0?'fact-green':'')+
-   fact('Recorded wins by grade',winList||((grades.recorded_runs>0&&grades.wins_grade_unknown===0)?'None recorded':'—'),gradeWins.length?'fact-green':'',grades.wins_grade_unknown>0?grades.wins_grade_unknown+' win(s) with unknown grade':'')+
+   fact('Wins at today’s '+classWord,winsAtGrade!==null?String(winsAtGrade):'—',winsAtGrade>0?'fact-green':'')+
+   fact('Recorded wins by '+classWord,winList||((grades.recorded_runs>0&&grades.wins_grade_unknown===0)?'None recorded':'—'),'',grades.wins_grade_unknown>0?grades.wins_grade_unknown+' win(s) with unknown grade':'')+
    '</div>';
- const primary=compactOriginal?'<div class="racecard-facts"><div class="racecard-essentials">'+
+ const primary=compactOriginal?'<div class="racecard-facts">'+higherWinHighlight+'<div class="racecard-essentials">'+
    fact('Age',/^\d+$/.test(age)&&Number(age)>0?age+'yo':'—')+fact('Weight',currentWeight)+
    fact('Official rating',rating!==null&&rating>0?rating:'—')+fact(isFlatRace?'Draw':'Jockey claim',isFlatRace?(stall!==null&&stall>0?stall:'—'):(claim!==null?claim+'lb':'—'))+
    fact('Last run',lastRun,lastRunSignal,lastRunNote)+fact('Recorded runs',actual(allCategoryRuns??prior),recordedCount!==null&&recordedCount>=0&&recordedCount<3?'fact-amber':'',recordedCount!==null&&recordedCount>=0&&recordedCount<3?'Limited history':'')+
