@@ -1619,13 +1619,14 @@ function row(h,raceType,race){
    return /^listed$/i.test(s)?'Listed':null;
  };
  const todayGrade=classLabel(grades.current||race?.race_class);
- const priorGrade=classLabel(grades.previous||facts.last_race_class||h.last_race_class);
+ const hasGradeHistory=!!facts.grade_history;
+ const priorGrade=classLabel(hasGradeHistory?grades.previous:(facts.last_race_class||h.last_race_class));
  const classMove=grades.change==='DOWN'?['Down in grade','fact-green']:grades.change==='UP'?['Up in grade','fact-amber']:grades.change==='SAME'?['Same grade','']:['Not verified',''];
  const winsAtGrade=numeric(grades.wins_at_current);
  const gradeWins=Object.entries(grades.wins_by_grade||{}).filter(([k,v])=>classLabel(k)&&numeric(v)>0).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
  const winList=gradeWins.map(([k,v])=>classLabel(k)+' ×'+Number(v)).join(' · ');
  const gradeFacts='<div class="racecard-records grade-facts">'+
-   fact('Today’s grade',todayGrade||'—')+fact('Last comparable grade',priorGrade||'—')+
+   fact('Today’s grade',todayGrade||'—')+fact(hasGradeHistory?'Last comparable grade':'Last same-type grade',priorGrade||'—')+
    fact('Grade change',classMove[0],classMove[1],grades.change==='DOWN'?'Lower class on paper':'')+
    '</div><div class="racecard-records grade-wins">'+
    fact('Wins at today’s grade',winsAtGrade!==null?String(winsAtGrade):'—',winsAtGrade>0?'fact-green':'')+
