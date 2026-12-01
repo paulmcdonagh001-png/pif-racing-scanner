@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-12-01-factual-racecards">
+<meta name="pif-build" content="2026-12-01-closed-racecards">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -719,10 +719,21 @@ function restoreSavedLabel(){
  const label=get('loaded-time').dataset.savedLabel;
  if(label)get('loaded-time').textContent=label;
 }
-const collapsedRaces=new Set();
-const seenRaceKeys=new Set();
+const openRaceKeys=new Set();
 const runnerOpenStates=new Map();
-const raceKey=r=>day+'|'+String(r.race_id||[r.off_utc,r.course,r.race_name].join('|'));
+const raceKey=r=>day+'|'+String(r.date||'')+'|'+String(r.race_id||[r.off_utc,r.course,r.race_name].join('|'));
+function raceDisclosureOpen(r){return openRaceKeys.has(raceKey(r))?' open':'';}
+function bindRaceDisclosures(){
+ for(const el of get('races').querySelectorAll('details.meeting')){
+   el.addEventListener('toggle',()=>{
+     if(!el.isConnected)return;
+     if(el.open)openRaceKeys.add(el.dataset.raceKey);
+     else openRaceKeys.delete(el.dataset.raceKey);
+     updateRaceToggle();
+   });
+ }
+ updateRaceToggle();
+}
 function updateRaceToggle(){
  const items=[...get('races').querySelectorAll('details.meeting')];
  const allClosed=items.length>0&&items.every(el=>!el.open);
@@ -994,8 +1005,8 @@ get('toggle-races').addEventListener('click',()=>{
  const expand=items.length>0&&items.every(el=>!el.open);
  for(const el of items){
    el.open=expand;
-   if(expand)collapsedRaces.delete(el.dataset.raceKey);
-   else collapsedRaces.add(el.dataset.raceKey);
+   if(expand)openRaceKeys.add(el.dataset.raceKey);
+   else openRaceKeys.delete(el.dataset.raceKey);
  }
  updateRaceToggle();
 });
@@ -2510,18 +2521,14 @@ function render(){
   meetingGroups.get(key).push(r);
  }
  const displayedSummaries=new Set();
- const firstRanked=rs.find(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank)));
- const firstKey=firstRanked?raceKey(firstRanked):null;
  get('races').innerHTML=rs.map(r=>{
-  const rk=raceKey(r);
-  if(!seenRaceKeys.has(rk)){seenRaceKeys.add(rk);if(rk!==firstKey||get('races').querySelector('details.meeting[open]'))collapsedRaces.add(rk);}
   const isRanked=(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank));
   const key=String(r.date||day)+'|'+String(r.course||'');
   const meetingHeader=displayedSummaries.has(key)?'':travelMeetingSummary(meetingGroups.get(key)||[]);
   displayedSummaries.add(key);
   const hasQuotedRunner=(r.all_runners||r.top_three||[]).some(
     h=>h.quote&&Number.isFinite(Number(h.quote.decimal))&&Number(h.quote.decimal)>1);
-  return '<details class="meeting" data-race-key="'+escapeHtml(raceKey(r))+'"'+(collapsedRaces.has(raceKey(r))?'':' open')+'>'+
+  return '<details class="meeting" data-race-key="'+escapeHtml(raceKey(r))+'"'+raceDisclosureOpen(r)+'>'+
  '<summary class="meeting-heading"><div><div class="meeting-title">'+escapeHtml(britishTime(r.off_utc))+' <span class="race-course">'+escapeHtml(r.course)+'</span></div>'+
  (r.race_name?'<div class="details">'+escapeHtml(r.race_name)+'</div>':'')+
  '<div class="meta">'+escapeHtml(raceGroup(r))+
@@ -2542,14 +2549,7 @@ function render(){
  '</details>';
  }).join('')||
  '<div class="card"><strong>No races in this filter.</strong><p>Try a different course, race type or day.</p></div>';
- for(const el of get('races').querySelectorAll('details.meeting')){
-   el.addEventListener('toggle',()=>{
-     if(el.open)collapsedRaces.delete(el.dataset.raceKey);
-     else collapsedRaces.add(el.dataset.raceKey);
-     updateRaceToggle();
-   });
- }
- updateRaceToggle();
+ bindRaceDisclosures();
  get('races').querySelectorAll('details.other-runners').forEach(el=>{
    el.addEventListener('toggle',()=>{
      runnerOpenStates.set(el.dataset.runnersKey,el.open);
@@ -2695,14 +2695,15 @@ function renderFreeRacecards(data){
          '<div class="meta">'+escapeHtml([h.trainer,h.jockey].filter(Boolean).join(' · '))+'</div></div>'+
          '<strong>'+escapeHtml(Number.isFinite(price)&&price>1?ewOddsLabel(price):'—')+'</strong></div>';
      }).join('');
-     return '<section class="ew-race"><div class="ew-race-top"><strong>'+escapeHtml(britishTime(r.off_utc))+
-       ' · '+escapeHtml(r.course)+'</strong><span class="meta">'+escapeHtml(r.type||'Race')+'</span></div>'+
+     return '<details class="meeting" data-race-key="'+escapeHtml(raceKey(r))+'"'+raceDisclosureOpen(r)+'><summary class="meeting-heading"><div><div class="meeting-title">'+escapeHtml(britishTime(r.off_utc))+
+       ' · '+escapeHtml(r.course)+'</div><div class="meta">'+escapeHtml(r.type||'Race')+' · '+escapeHtml(r.declared_runners??'—')+' runners · Ranking unavailable</div></div><div class="meeting-actions"><span class="meeting-control"><span class="meeting-open">Hide race</span><span class="meeting-closed">Show race</span><span class="meeting-arrow" aria-hidden="true">⌄</span></span></div></summary><div class="unranked-field">'+
        '<p class="meta">'+escapeHtml(r.race_name||'')+'</p>'+
        '<p class="meta">'+escapeHtml([r.distance,r.going,r.declared_runners?String(r.declared_runners)+' declared':''].filter(Boolean).join(' · '))+'</p>'+
        '<p class="meta">V1 rank unavailable · '+escapeHtml(reasonText[reasons[r.race_id]]||'Original model inputs incomplete')+'</p>'+
-       (horses||'<p class="meta">Runner details not supplied.</p>')+'</section>';
+       (horses||'<p class="meta">Runner details not supplied.</p>')+'</div></details>';
    }).join('');
    get('races').innerHTML=cards||'<div class="card">No upcoming races match these filters.</div>';
+   bindRaceDisclosures();
  }else{
  get('races').innerHTML='<details class="free-watchlist"'+(pastOpen?' open':'')+
     '><summary style="padding:12px 5px;font-weight:700;cursor:pointer">'+
@@ -2711,6 +2712,7 @@ function renderFreeRacecards(data){
     (unpricedCards||'<div class="card">No additional form candidates.</div>')+
     '</details>';
  }
+ updateRaceToggle();
  const checked=Date.parse(data.observed_utc||'');
  get('loaded-time').textContent='Free racecards checked '+
    (Number.isFinite(checked)?new Date(checked).toLocaleTimeString('en-GB',{
