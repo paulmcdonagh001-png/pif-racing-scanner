@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-12-01-low-glare-racecards">
+<meta name="pif-build" content="2026-12-01-longshot-cache">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -713,7 +713,9 @@ function rememberRankedCards(data){
  // Keep a timestamped display-only reference, never a current quote or strategy input.
  const clean=h=>({...h,last_display_quote:cachedDisplayQuote(h.quote||h.last_display_quote),quote:null});
  const cards=entries.map(r=>({...r,all_runners:(r.all_runners||[]).map(clean),top_three:(r.top_three||[]).map(clean)}));
- try{sessionStorage.setItem(RANKED_CARD_CACHE+'-'+day,JSON.stringify({model:'V1_CATBOOST61',day,ukDate:ukDate(),observed,expiry,cards}))}catch(_){}
+ const ls=data.longshots;
+ const longshots=ls&&Number(ls.min_decimal)===11&&Array.isArray(ls.candidates)?{...ls,saved_snapshot_utc:new Date(observed).toISOString()}:null;
+ try{sessionStorage.setItem(RANKED_CARD_CACHE+'-'+day,JSON.stringify({model:'V1_CATBOOST61',day,ukDate:ukDate(),observed,expiry,cards,longshots}))}catch(_){}
 }
 function restoreRankedCards(){
  try{
@@ -723,6 +725,7 @@ function restoreRankedCards(){
      !cacheSessionExpiry()||x.expiry!==cacheSessionExpiry()||!Number.isFinite(age)||age< -60000||age>30*60000||
      !Array.isArray(x.cards)||!x.cards.some(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank))))return false;
   entries=x.cards;lastRankedViewDay=day;lastRankedUKDate=x.ukDate;
+  longshotData=x.longshots&&Number(x.longshots.min_decimal)===11&&Array.isArray(x.longshots.candidates)&&Date.parse(x.longshots.saved_snapshot_utc)===x.observed?x.longshots:null;
   get('loaded-time').textContent='Saved racecards · '+new Date(x.observed).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'})+' UK · checking for updates';
   get('odds-price-source').textContent='Saved research rankings shown immediately. Runner declarations and prices are awaiting a fresh check.';
   updateFilters();render();
@@ -2380,7 +2383,18 @@ function renderLongshotPanel(){
   body.textContent='Awaiting updated 10/1+ scanner data. Earlier 20/1-only results are not shown as a complete scan.';return;
  }
  if(!longshotData||!Array.isArray(longshotData.candidates)){
-  body.innerHTML='<p class="longshot-empty">Longshot research loads with current CatBoost results; no offers are assumed.</p>';
+  body.innerHTML='<p class="longshot-empty">No saved longshot report for this date. The scanner is checking racecards and reference prices. A missing report does not mean zero qualifying horses.</p>';
+  return;
+ }
+ if(longshotData.saved_snapshot_utc){
+  const at=new Date(longshotData.saved_snapshot_utc).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'});
+  const savedRows=rows=>rows.map(h=>'<div class="longshot-item"><div class="longshot-top"><div><div class="longshot-name">'+escapeHtml(h.horse)+'</div><div class="longshot-detail">'+escapeHtml(new Date(h.off_utc).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'}))+' · '+escapeHtml(h.course)+' · Recorded model rank '+escapeHtml(h.model_rank)+' / '+escapeHtml(h.field_size)+(Date.parse(h.off_utc)<=Date.now()?' · Race off':'')+'</div></div><div class="longshot-price">'+escapeHtml(Number(h.win_decimal)>=11?longshotPriceLabel(Number(h.win_decimal)):'—')+'</div></div></div>').join('');
+  const candidates=longshotData.candidates,other=longshotData.other_longshots||[],checks=longshotData.price_checks||[];
+  body.innerHTML='<p class="meta"><strong>Saved research report · '+escapeHtml(at)+' UK</strong> · Earlier observations only. Prices and runner status are not current; awaiting a fresh source check.</p>'+
+   '<div class="longshot-head"><span class="meta">'+escapeHtml(longshotData.checked_scored_races||0)+' races previously assessed</span><div class="longshot-count">'+candidates.length+' previously flagged</div></div>'+
+   (candidates.length?savedRows(candidates):'<p class="meta">No candidates in the saved report.</p>')+
+   (other.length?'<details><summary>'+other.length+' other previously priced outsiders</summary>'+savedRows(other)+'</details>':'')+
+   (checks.length?'<details><summary>'+checks.length+' runners previously without a verified price</summary>'+savedRows(checks)+'</details>':'');
   return;
  }
  const paper=readLongshotPaper();
