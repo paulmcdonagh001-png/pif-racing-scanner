@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-11-30-five-section-navigation">
+<meta name="pif-build" content="2026-12-01-compact-race-list">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -495,6 +495,49 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 #panel-lays .lay-board{margin-top:0}
 @media(min-width:680px){.strategy-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}.strategy-tabs button,.strategy-tabs button:nth-child(n+4){grid-column:span 1;font-size:13px}}
 
+/* Compact daily racing workspace: all analysis remains available on demand. */
+main{max-width:960px;padding-top:10px}
+header{padding:3px 0 9px}
+.page-intro{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin:10px 0 2px}
+.page-intro h1{margin:0;font-size:21px}
+.page-intro small{color:var(--muted);font-size:11px}
+.source-guide{margin:3px 0 6px}
+.source-guide>summary,.price-guide>summary{border:0;padding:3px 0;font-size:11px}
+.strategy-tabs{margin:7px 0;padding:0;border:0;gap:5px}
+.strategy-tabs button{min-height:38px}
+#strategy-date-controls .tabs{margin:8px 0}
+#strategy-date-controls button{padding:7px 10px}
+#strategy-refresh-controls button{padding:7px 10px}
+#strategy-refresh-controls #loaded-time{font-size:11px}
+#fresh-scan-note{margin:3px 0;font-size:11px}
+#panel-rankings .filters label{margin:2px 0}
+#panel-rankings .filters select{padding:7px 9px}
+.race-list-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:7px 0 3px}
+#panel-rankings .race-list-top h2{margin:0!important;font-size:17px}
+#summary{margin:3px 0 7px}
+#toggle-races{font-size:11px;padding:6px 9px}
+.price-guide{margin:1px 0 6px}
+.price-guide p,.price-guide .ew-guide{margin:3px 0;font-size:11px}
+.meeting{margin:5px 0;border-radius:8px}
+.meeting > summary.meeting-heading{padding:9px 11px;background:#132f43}
+.meeting-title{font-size:16px}
+.meeting-title .race-course{font-weight:650}
+.meeting-heading .meta{font-size:11px}
+.meeting-heading .details{font-size:11px;margin:1px 0}
+.meeting-heading .race-model-line{margin:2px 0;font-size:11px}
+.meeting-heading .meeting-actions{gap:2px}
+.meeting-heading .meeting-control{font-size:11px}
+.meeting .traveller-min{margin:6px 8px}
+.horse.horse-compact-original{margin:5px 8px;padding:8px 10px}
+.horse.horse-compact-original .horse-name{font-size:15px}
+.horse.horse-compact-original .horse-context{font-size:11px}
+.horse.horse-compact-original .horse-analysis>summary{font-size:12px}
+.horse.horse-compact-original>.horse-extended>summary{font-size:12px;padding:5px 0}
+.horse.horse-compact-original .low-history{margin:4px 0;padding:3px 6px;font-size:11px}
+.unranked-field{padding:4px 11px 9px}
+.unranked-field .declared-runner{display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
+.unranked-field .declared-runner span{color:var(--muted);min-width:20px}
+@media(max-width:480px){main{padding-left:9px;padding-right:9px}.page-intro h1{font-size:19px}.strategy-tabs button{min-height:37px;font-size:11px}.horse.horse-compact-original{margin:4px 5px}.meeting-title{font-size:15px}}
 </style>
 </head>
 <body>
@@ -504,9 +547,8 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 <div><strong>Racing V1</strong><small>CatBoost 61-factor · Research rankings</small></div>
 <a href="./database.html">Racing database</a>
 </header>
-<h1>PIF Racing · Original Rankings</h1>
-<p class="ew-guide">Original V1 CatBoost 61-factor model · current racecards and historical results. <strong>Research only — no automatic betting selections.</strong></p>
-<details class="meta" style="margin:8px 0 12px"><summary style="cursor:pointer">Data sources and limitations</summary><p>Free Racing API provides current cards; PIF stores historical form. Bookmaker odds are reference prices only. Betfair Exchange access remains blocked from the server. No staking recommendations are verified.</p></details>
+<div class="page-intro"><h1>Racecards</h1><small>Research only</small></div>
+<details class="meta source-guide"><summary>Data sources and limitations</summary><p>Free Racing API provides current cards; PIF stores historical form. Bookmaker odds are reference prices only. Betfair Exchange access remains blocked from the server. No staking recommendations are verified.</p></details>
 <section id="signin" class="card" hidden>
 <h2>Private access</h2>
 <p>Use your existing PIF Racing scanner access code.</p>
@@ -518,7 +560,7 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 </form>
 </section>
 <section id="application" hidden>
-<nav class="strategy-tabs" role="tablist" aria-label="PIF Racing sections"><button id="tab-rankings" role="tab" type="button" data-strategy="rankings" aria-controls="panel-rankings" aria-selected="true" tabindex="0">Race Rankings</button><button id="tab-longshots" role="tab" type="button" data-strategy="longshots" aria-controls="panel-longshots" aria-selected="false" tabindex="-1">10/1+ Longshots</button><button id="tab-purchase" role="tab" type="button" data-strategy="purchase" aria-controls="panel-purchase" aria-selected="false" tabindex="-1">Purchase Price Watch</button><button id="tab-lays" role="tab" type="button" data-strategy="lays" aria-controls="panel-lays" aria-selected="false" tabindex="-1">Lay Opportunities</button><button id="tab-results" role="tab" type="button" data-strategy="results" aria-controls="panel-results" aria-selected="false" tabindex="-1">Performance &amp; Results</button></nav>
+<nav class="strategy-tabs" role="tablist" aria-label="PIF Racing sections"><button id="tab-rankings" role="tab" type="button" data-strategy="rankings" aria-controls="panel-rankings" aria-selected="true" tabindex="0">Rankings</button><button id="tab-longshots" role="tab" type="button" data-strategy="longshots" aria-controls="panel-longshots" aria-selected="false" tabindex="-1">10/1+ Longshots</button><button id="tab-purchase" role="tab" type="button" data-strategy="purchase" aria-controls="panel-purchase" aria-selected="false" tabindex="-1">Purchase prices</button><button id="tab-lays" role="tab" type="button" data-strategy="lays" aria-controls="panel-lays" aria-selected="false" tabindex="-1">Lay watch</button><button id="tab-results" role="tab" type="button" data-strategy="results" aria-controls="panel-results" aria-selected="false" tabindex="-1">Results</button></nav>
 <div id="strategy-date-controls"><div class="tabs" role="group" aria-label="Race date">
 <button type="button" class="selected" data-day="today">Today</button>
 <button type="button" data-day="tomorrow">Tomorrow</button>
@@ -528,7 +570,7 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 <div id="fresh-scan-feedback" role="status" aria-live="polite" hidden></div>
 <p class="meta" id="fresh-scan-note">Daily racecards · V1 CatBoost · Recorded form and bookmaker reference odds.</p>
 </div>
-<div id="strategy-started-control"><label class="row" style="display:flex;align-items:center;gap:8px;font-size:12px;margin:11px 0"><input id="show-started" type="checkbox" style="width:auto;min-width:16px" /> Show races already off (for review)</label>
+<div id="strategy-started-control"><label class="row" style="display:flex;align-items:center;gap:8px;font-size:12px;margin:11px 0"><input id="show-started" type="checkbox" style="width:auto;min-width:16px" /> Show completed/off races</label>
 
 </div>
 <section id="panel-rankings" class="strategy-panel" role="tabpanel" aria-labelledby="tab-rankings">
@@ -536,10 +578,8 @@ footer{border-top:1px solid var(--line);color:var(--muted);margin-top:24px;paddi
 <div><label for="course">Racecourse</label><select id="course"><option value="all">All courses</option></select></div>
 <div><label for="code">Race type</label><select id="code"><option value="all">All types</option></select></div>
 </div>
-<div class="row" style="margin-top:10px"><button id="toggle-races" class="secondary" type="button" hidden>Collapse all races</button></div>
-<h2 style="margin:18px 0 8px">V1 CatBoost · Complete race rankings</h2>
-<p class="ew-guide" id="back-price-warning">Full-field rankings. Missing information is flagged, never estimated.</p>
-<div id="odds-price-source" class="ew-guide"></div>
+<div class="race-list-top"><h2>Race rankings</h2><button id="toggle-races" class="secondary" type="button">Expand all races</button></div>
+<details class="price-guide"><summary>Prices &amp; data coverage</summary><p class="ew-guide" id="back-price-warning">Missing information is flagged, never invented. Bookmaker prices are references, not live exchange prices.</p><div id="odds-price-source" class="ew-guide"></div></details>
 <div id="priced-ew-cards" hidden></div>
 <div id="summary">Loading racecards…</div>
 <div id="value-trial-list"></div>
@@ -662,11 +702,13 @@ function restoreSavedLabel(){
  if(label)get('loaded-time').textContent=label;
 }
 const collapsedRaces=new Set();
+const seenRaceKeys=new Set();
 const runnerOpenStates=new Map();
 const raceKey=r=>day+'|'+String(r.race_id||[r.off_utc,r.course,r.race_name].join('|'));
 function updateRaceToggle(){
  const items=[...get('races').querySelectorAll('details.meeting')];
  const allClosed=items.length>0&&items.every(el=>!el.open);
+ get('toggle-races').hidden=items.length===0;
  get('toggle-races').textContent=allClosed?'Expand all races':'Collapse all races';
  get('toggle-races').disabled=items.length===0;
 }
@@ -1027,7 +1069,7 @@ function v1RankExplanation(h,race){
  const rival=escapeHtml(String(x.comparison_horse||'rival'));
  const gap=Number(x.raw_gap);
  const intro=gap>0?'The model prefers this horse to '+rival+'.':gap<0?'The model prefers '+rival+' to this horse.':'The model scores these horses equally.';
- return warning+'<details class="horse-extended"'+(Number(h.display_rank)===1?' open':'')+'><summary>Why this ranking?</summary><div class="horse-extended-content" style="color:#153744">'+
+ return warning+'<details class="horse-extended"><summary>Why this ranking?</summary><div class="horse-extended-content" style="color:#153744">'+
   '<div style="font-weight:700;margin:4px 0">'+intro+'</div>'+
   (all.length?'<div style="color:#17663b;font-weight:700;margin-top:8px">What helps its ranking</div>'+plain(positives,'+')+
   '<div style="color:#a52a32;font-weight:700;margin-top:8px">What works against it</div>'+plain(negatives,'−'):'<div>Detailed factor breakdown unavailable.</div>')+
@@ -2420,8 +2462,8 @@ function render(){
  const rs=matches.filter(x=>showStarted||day!=='today'||Date.parse(x.off_utc)>now);
  const hidden=matches.length-rs.length;
  const ranked=rs.filter(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank))).length;
- get('summary').textContent=rs.length+' races shown · '+ranked+
-   ' with original CatBoost rankings · no betting picks'+
+ get('summary').textContent=rs.length+' races · '+ranked+
+   ' ranked'+
    (hidden?' · '+hidden+' races already off hidden':'');
  get('value-trial-list').innerHTML='';
  const meetingGroups=new Map();
@@ -2431,31 +2473,34 @@ function render(){
   meetingGroups.get(key).push(r);
  }
  const displayedSummaries=new Set();
+ const firstRanked=rs.find(r=>(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank)));
+ const firstKey=firstRanked?raceKey(firstRanked):null;
  get('races').innerHTML=rs.map(r=>{
+  const rk=raceKey(r);
+  if(!seenRaceKeys.has(rk)){seenRaceKeys.add(rk);if(rk!==firstKey||get('races').querySelector('details.meeting[open]'))collapsedRaces.add(rk);}
+  const isRanked=(r.all_runners||[]).some(h=>Number.isInteger(h.display_rank));
   const key=String(r.date||day)+'|'+String(r.course||'');
   const meetingHeader=displayedSummaries.has(key)?'':travelMeetingSummary(meetingGroups.get(key)||[]);
   displayedSummaries.add(key);
   const hasQuotedRunner=(r.all_runners||r.top_three||[]).some(
     h=>h.quote&&Number.isFinite(Number(h.quote.decimal))&&Number(h.quote.decimal)>1);
-  return meetingHeader+'<details class="meeting" data-race-key="'+escapeHtml(raceKey(r))+'"'+(collapsedRaces.has(raceKey(r))?'':' open')+'>'+
- '<summary class="meeting-heading"><div><div class="meeting-title">'+escapeHtml(britishTime(r.off_utc))+' '+escapeHtml(r.course)+'</div>'+
+  return '<details class="meeting" data-race-key="'+escapeHtml(raceKey(r))+'"'+(collapsedRaces.has(raceKey(r))?'':' open')+'>'+
+ '<summary class="meeting-heading"><div><div class="meeting-title">'+escapeHtml(britishTime(r.off_utc))+' <span class="race-course">'+escapeHtml(r.course)+'</span></div>'+
  (r.race_name?'<div class="details">'+escapeHtml(r.race_name)+'</div>':'')+
  '<div class="meta">'+escapeHtml(raceGroup(r))+
  (r.age_band?' · '+escapeHtml(r.age_band):'')+
  ' · '+escapeHtml(r.distance)+' · '+escapeHtml(r.going)+' · '+r.field_size+' runners</div>'+
- '<div class="race-model-line"><strong>'+escapeHtml(r.display_model||'Specialist model unavailable')+'</strong>'+
- ' · '+(r.conditions_selection_status==='NO_SUPPORTED_SELECTION'?'No supported pick':
-    r.conditions_selection_status==='RESEARCH_SHORTLIST'?
-    String(r.conditions_selection_count||0)+' supported':
-    r.rank_evidence_status==='PROVISIONAL'?'Provisional order — incomplete evidence':r.display_status==='PROVISIONAL_SPECIALIST_RANKING'?'Limited form':'Research order')+
+ '<div class="race-model-line"><strong>'+escapeHtml(isRanked?(r.rank_evidence_status==='PROVISIONAL'?'Provisional ranking':'Ranked'):'Ranking unavailable')+'</strong>'+
+ (isRanked?'':' · '+escapeHtml(r.unranked_reason||'Insufficient verified data'))+
  '</div>'+
  '</div>'+
- '<div class="meeting-actions"><small class="meta">'+(Date.parse(r.off_utc)<=now?'Off · result pending':'Research only')+'</small>'+
+ '<div class="meeting-actions">'+(Date.parse(r.off_utc)<=now?'<small class="meta">Race off</small>':'')+
  '<span class="meeting-control"><span class="meeting-open">Hide race</span><span class="meeting-closed">Show race</span><span class="meeting-arrow" aria-hidden="true">⌄</span></span></div></summary>'+
  (r.rank_evidence_status==='PROVISIONAL'?'<div class="no-quote-race-note"><strong>Insufficient evidence for a reliable ranking.</strong> Original order retained for research only.</div>':'')+
  (!hasQuotedRunner?'<div class="no-quote-race-note">No current bookmaker quotes verified. Any last-seen prices are historical references only.</div>':'')+
  (r.all_runners||r.top_three||[]).map(h=>row(h,r.type,r)).join('')+
- raceNotes(r)+
+ (!isRanked&&Array.isArray(r.declared_field)&&r.declared_field.length?'<div class="unranked-field"><p class="meta">Declared runners · not ranked</p>'+r.declared_field.map(h=>'<div class="declared-runner"><span>'+escapeHtml(h.number||'—')+'</span>'+escapeHtml(h.horse)+'</div>').join('')+'</div>':'')+
+ raceNotes(r)+meetingHeader+
  (r.display_selection_strategy==='RANKINGS_ONLY_NO_BET'?'':marketDisagreement(r)+marketPanel(r))+
  '</details>';
  }).join('')||
@@ -2700,7 +2745,8 @@ async function reload(){
        entries=(data.races||[]).map(r=>byId.get(String(r.race_id||''))||{
          ...r,
          all_runners:[],top_three:[],field_size:r.declared_runners||'—',
-         going:'Not verified',distance:'Not verified',
+         going:r.going||'Not verified',distance:r.distance||'Not verified',
+         unranked_reason:({UNVERIFIED_FIELD:'Runner identities or numbers not verified',MISSING_RACE_CONTEXT:'Racecourse or distance not verified',NOT_PREOFF_OR_FIELD_MISMATCH:'Race started or declared field changed',INSUFFICIENT_CURRENT_INPUTS:'Missing trainer or jockey information',UNKNOWN_CODE:'Race type not verified'})[data.catboost_race_reasons?.[String(r.race_id||'')]]||'Insufficient verified data',
          display_status:'ORIGINAL_RANK_UNAVAILABLE',
          display_model:'No original ranking · Insufficient free data',
          display_warning:'Cannot safely match current runners and full original model evidence.',
