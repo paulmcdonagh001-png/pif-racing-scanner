@@ -2596,13 +2596,25 @@ function renderV1Performance(data){
  rs.map(r=>'<tr><td>'+escapeHtml(r.rank!=null?'#'+r.rank:r.code)+'</td><td>'+money(count(r.settled))+'</td><td>'+money(count(r.sp_count))+'</td><td>'+(priced(r)?money(Number(r.sp_count)+Number(r.sp_profit)):'—')+'</td><td class="'+netClass(r)+'">'+net(r)+'</td></tr>').join('')+'</tbody></table></div>';
  const referenceRows=rows.map(r=>({...r,sp_count:r.reference_count,sp_profit:r.reference_profit}));
  const refTop=referenceRows.find(r=>r.rank===1);
- const refAny=referenceRows.some(r=>priced(r)),spAny=rows.some(r=>priced(r));
- const primary=refAny||!spAny?referenceRows:rows;
- const primaryTop=primary.find(r=>r.rank===1);
- const primaryLabel=refAny||!spAny?'saved pre-race odds':'official SP';
- const cashSummary=(r)=>'<p><strong>£1 win bets · '+primaryLabel+'</strong></p>'+
- '<p>All settled stakes: <strong>'+money(count(r.settled))+'</strong> · Priced stakes: '+money(count(r.sp_count))+'</p>'+
- (priced(r)?'<p>Returned: <strong>'+money(Number(r.sp_count)+Number(r.sp_profit))+'</strong> · Net: <strong class="'+netClass(r)+'">'+net(r)+'</strong></p><p class="meta">ROI '+pct(r.sp_profit,r.sp_count)+' · '+fmt(r.sp_count)+' of '+fmt(r.settled)+' settled horses priced.</p>':'<p class="meta">Returns not yet known; no qualifying prices saved for this rank.</p>');
+ const refAny=referenceRows.some(r=>priced(r));
+ const officialRows=rows.map(r=>{
+  const actual=count(r.sp_winners_priced);
+  const completeData=r.sp_payout_count!=null&&r.sp_payout_profit!=null;
+  return {...r,known:completeData?count(r.sp_payout_count):count(r.sp_count),knownProfit:completeData?Number(r.sp_payout_profit):Number(r.sp_profit||0),missingWins:completeData?Math.max(0,count(r.first)-actual):null};
+ });
+ const officialTop=officialRows.find(r=>r.rank===1);
+ const hasSP=rows.some(r=>count(r.sp_winners_priced)>0||count(r.sp_count)>0);
+ const fullSP=r=>count(r.settled)>0&&r.known===count(r.settled)&&Number.isFinite(r.knownProfit);
+ const officialNet=r=>fullSP(r)?{...r,sp_count:r.known,sp_profit:r.knownProfit}:{...r,sp_count:0,sp_profit:null};
+ const officialReturn=r=>Number.isFinite(r.knownProfit)?r.known+r.knownProfit:0;
+ const officialTable='<div style="overflow-x:auto"><table class="forward-model-table"><thead><tr><th>Rank</th><th>Staked</th><th>Returned*</th><th>Net P/L</th><th>Missing wins</th></tr></thead><tbody>'+
+ officialRows.map(r=>'<tr><td>#'+fmt(r.rank)+'</td><td>'+money(count(r.settled))+'</td><td>'+money(officialReturn(r))+(fullSP(r)?'':'*')+'</td><td class="'+netClass(officialNet(r))+'">'+(fullSP(r)?net(officialNet(r)):'—')+'</td><td>'+(r.missingWins===null?'—':fmt(r.missingWins))+'</td></tr>').join('')+'</tbody></table></div>';
+ const primary=hasSP||!refAny?'official SP':'saved pre-race odds';
+ const cashSummary=()=>primary==='official SP'&&officialTop?
+ '<p><strong>£1 win bets · official SP</strong></p><p>Staked: <strong>'+money(count(officialTop.settled))+'</strong> · '+(fullSP(officialTop)?'Returned: <strong>'+money(officialReturn(officialTop))+'</strong> · Net: <strong class="'+netClass(officialNet(officialTop))+'">'+net(officialNet(officialTop))+'</strong>':'Known returned: '+money(officialReturn(officialTop))+' · Net pending')+'</p>'+
+ (fullSP(officialTop)?'<p class="meta">ROI '+pct(officialTop.knownProfit,officialTop.settled)+'</p>':'<p class="meta">'+(officialTop.missingWins===null?'Some winning prices are missing.':fmt(officialTop.missingWins)+' winning prices still missing.')+'</p>'):
+ refTop?'<p><strong>£1 win bets · saved pre-race odds</strong></p><p>All settled stakes: '+money(count(refTop.settled))+' · Priced stakes: '+money(count(refTop.sp_count))+'</p>'+
+ (priced(refTop)?'<p>Returned: <strong>'+money(Number(refTop.sp_count)+Number(refTop.sp_profit))+'</strong> · Net: <strong class="'+netClass(refTop)+'">'+net(refTop)+'</strong></p><p class="meta">ROI '+pct(refTop.sp_profit,refTop.sp_count)+' · priced bets only.</p>':'<p class="meta">No qualifying saved prices for this rank.</p>'):'';
  const metrics=top?'<p><strong>'+fmt(top.first)+' winners / '+fmt(top.settled)+' settled ('+pct(top.first,top.settled)+')</strong></p>'+
  '<p>2nd: '+fmt(top.second)+' · 3rd: '+fmt(top.third)+' · Top three: '+fmt(top.top_three)+' ('+pct(top.top_three,top.settled)+')</p>'+
  '<p class="meta">'+fmt(top.pending)+' awaiting result · '+fmt(top.unmatched)+' unmatched · '+fmt(top.sp_count)+' with official SP</p>':'<p>No genuine pre-race CatBoost rankings recorded yet.</p>';
@@ -2616,11 +2628,11 @@ function renderV1Performance(data){
    (t.sp_count?' · £1 win SP ROI '+escapeHtml(pct(t.sp_profit,t.sp_count)):'')+'</p>'+resultsTable(band,'Odds band');
  }).join('');
  el.innerHTML='<p class="meta">From '+escapeHtml(data.first_day||'first recorded race')+' · '+fmt(data.race_count)+' races frozen before the off</p>'+
- '<h3>Our number one horse</h3>'+metrics+(primaryTop?cashSummary(primaryTop):'')+
+ '<h3>Our number one horse</h3>'+metrics+cashSummary()+
  '<p><strong>Winner in our top three ranks:</strong> '+fmt(data.winner_in_top_three_ranks)+' / '+fmt(data.winner_matched_races)+' ('+pct(data.winner_in_top_three_ranks,data.winner_matched_races)+')</p>'+
  '<details><summary>Every model rank · first, second, third</summary>'+resultsTable(rows,'Rank')+'</details>'+
- '<details open><summary>£1 win returns by rank · '+primaryLabel+'</summary><p class="meta">All stakes = £1 per settled runner. Return and net P/L use only the priced stakes; unpriced outcomes are not assumed to be losses.</p>'+cashTable(primary)+'</details>'+
- (primaryLabel==='saved pre-race odds'?'<details><summary>Official SP results · '+(spAny?'available':'no prices')+'</summary>'+(spAny?cashTable(rows):'<p class="meta">The free results feed does not provide official SP.</p>')+'</details>':'<details><summary>Saved pre-race odds · no priced settlements</summary><p class="meta">No qualifying saved pre-race prices matched to results.</p></details>')+
+ '<details '+(primary==='official SP'?'open':'')+'><summary>£1 win returns by rank · official SP</summary><p class="meta">£1 per settled runner. *Returned is the known payout so far; full net profit is shown only when every winning price is known. Starting price source: The Racing API / PuntersEdge settled results (personal research).</p>'+officialTable+'</details>'+
+ '<details '+(primary==='saved pre-race odds'?'open':'')+'><summary>£1 win returns · saved pre-race odds</summary>'+(refAny?'<p class="meta">Indicative pre-race quotes; net and returns cover priced stakes only.</p>'+cashTable(referenceRows):'<p class="meta">No qualifying saved pre-race prices matched to results.</p>')+'</details>'+
  '<details><summary>Rank one by race type</summary>'+resultsTable(data.rank_one_by_code||[],'Race type')+'</details>'+
  '<h3>Longshot results · automatic</h3>'+(outs||'<p>No automatic longshot observations recorded yet.</p>')+
  '<p class="meta">Only genuine saved pre-race forecasts. Top-three finish is not necessarily a bookmaker-paid place. SP return is a hypothetical £1 win return, not actual betting profit. Earlier V2 and manual records are separate.</p>';
