@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-12-01-compact-race-list">
+<meta name="pif-build" content="2026-12-01-factual-racecards">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -538,6 +538,24 @@ header{padding:3px 0 9px}
 .unranked-field .declared-runner{display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line);font-size:12px}
 .unranked-field .declared-runner span{color:var(--muted);min-width:20px}
 @media(max-width:480px){main{padding-left:9px;padding-right:9px}.page-intro h1{font-size:19px}.strategy-tabs button{min-height:37px;font-size:11px}.horse.horse-compact-original{margin:4px 5px}.meeting-title{font-size:15px}}
+/* Traditional factual racecard: all primary form facts visible without expanding. */
+.horse.horse-compact-original .horse-name{font-size:16px}
+.horse.horse-compact-original .horse-main{grid-template-columns:26px minmax(0,1fr) minmax(70px,100px);gap:8px}
+.horse.horse-compact-original .horse-rank{display:inline-block;margin-left:6px;font-size:10px}
+.horse.horse-compact-original .horse-price strong{background:#e1ebeb;color:#153744;border:1px solid #bbcccc;box-shadow:none}
+.horse.horse-compact-original .horse-context{font-size:12px}
+.horse.horse-compact-original .racecard-facts{margin:7px 0 2px 34px;padding:0;color:#173746}
+.racecard-essentials{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px 10px}
+.racecard-fact{min-width:0;line-height:1.3}
+.racecard-fact small{display:block;font-size:10px;color:#48616b}
+.racecard-fact b{font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.racecard-records{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px 8px;border-top:1px solid #c5d7d6;margin-top:7px;padding-top:6px}
+.racecard-staff{display:grid;grid-template-columns:1fr 1fr;gap:8px;border-top:1px solid #c5d7d6;margin-top:7px;padding-top:6px}
+.racecard-footnote{font-size:10px;color:#52636a;margin:4px 0}
+.horse.horse-compact-original .horse-mini-form{margin-top:4px}
+.horse.horse-compact-original .low-history{margin:5px 0 3px 34px;font-size:11px}
+.horse.horse-compact-original .horse-extended>summary,.horse.horse-compact-original .horse-analysis>summary{padding:5px 0;font-size:11px}
+@media(max-width:480px){.horse.horse-compact-original .racecard-facts{margin-left:0}.racecard-essentials{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.racecard-fact b{font-size:12px}.horse.horse-compact-original .low-history{margin-left:0}.horse.horse-compact-original .horse-main{grid-template-columns:24px minmax(0,1fr) 64px;gap:5px}}
 </style>
 </head>
 <body>
@@ -1155,8 +1173,8 @@ function row(h,raceType,race){
    source==='Betfair Exchange'?'Betfair · decimal':
    source==='Bet365'?'Bet365 · decimal':source+' · decimal';
  const priceSource=savedQuote?priceSourceBase+' · last seen '+new Date(savedQuote.quote_utc).toLocaleTimeString('en-GB',{timeZone:'Europe/London',hour:'2-digit',minute:'2-digit'})+' · not current':priceSourceBase+(partialQuote?' · partial field':' · reference only');
- const age=String(h.runner_age||'').trim(), stall=numeric(h.draw);
- const rating=numeric(facts.official_rating), days=numeric(facts.days_since_last);
+ const age=String(h.runner_age||h.catboost_evidence?.age||'').trim(), stall=numeric(h.draw);
+ const rating=numeric(facts.official_rating??h.official_rating??h.catboost_evidence?.or), days=numeric(facts.days_since_last);
  const apiPR=numeric(h.provider_performance_rating), apiSR=numeric(h.provider_speed_rating);
  const context=[];
  if(age)context.push(age+'yo');
@@ -1171,7 +1189,7 @@ function row(h,raceType,race){
  const anyCode=String(facts.latest_any_code||'');
  const anyFinish=String(facts.latest_any_finish||'');
  if(anyDays!==null&&anyCode)context.push('Latest all-type run '+anyDays+'d ago ('+anyCode+(anyFinish?' '+anyFinish:'')+')');
- const carried=numeric(h.carried_weight_lbs),claim=numeric(h.jockey_claim_lbs);
+ const carried=numeric(h.carried_weight_lbs??h.catboost_evidence?.weight_lbs),claim=numeric(h.jockey_claim_lbs);
  if(carried!==null&&carried>0)context.push('Card weight '+Math.floor(carried/14)+'st '+(carried%14)+'lb');
  if(claim!==null&&claim>0)context.push('Jockey claim '+claim+'lb');
  const form=Array.isArray(facts.last_five_finishes)?
@@ -1510,6 +1528,25 @@ function row(h,raceType,race){
  const miniForm=compactOriginal?'<div class="horse-mini-form"><span>Form</span>'+formChips+
    (rating!==null&&rating>0?'<span class="horse-mini-or">OR '+rating+'</span>':'')+
    '</div>':'';
+ // Keep real racing facts on the primary card, independent of relative model scores.
+ const fact=(label,value)=>'<div class="racecard-fact"><small>'+escapeHtml(label)+'</small><b>'+escapeHtml(value)+'</b></div>';
+ const actual=(v)=>numeric(v)!==null&&numeric(v)>=0?String(numeric(v)):'—';
+ const ratio=(wins,runs)=>{const w=numeric(wins),n=numeric(runs);return n!==null&&n===0?'0 recorded starts':n!==null&&n>0&&w!==null&&w>=0&&w<=n?w+' / '+n:'—'};
+ const currentWeight=carried!==null&&carried>=50&&carried<=250?Math.floor(carried/14)+'st '+(carried%14)+'lb':'—';
+ const lastRun=anyDays!==null&&anyDays>=0?anyDays+'d':days!==null&&days>=0?days+'d (same type)':'—';
+ const staffFact=(label,s)=>fact(label+(s.days?' · '+s.days+'d':''),ratio(s.record?.wins,s.record?.runs));
+ const primary=compactOriginal?'<div class="racecard-facts"><div class="racecard-essentials">'+
+   fact('Age',/^\d+$/.test(age)&&Number(age)>0?age+'yo':'—')+fact('Weight',currentWeight)+
+   fact('Official rating',rating!==null&&rating>0?rating:'—')+fact(isFlatRace?'Draw':'Jockey claim',isFlatRace?(stall!==null&&stall>0?stall:'—'):(claim!==null?claim+'lb':'—'))+
+   fact('Last run',lastRun)+fact('Recorded runs',actual(allCategoryRuns??prior))+
+   fact('Trainer at meeting',knownMeetingCount?meetingCount:'—')+
+   fact('Travel (est.)',travelMiles!==null&&travelMiles>=0?'≈'+Math.round(travelMiles)+' mi':'—')+
+   '</div><div class="racecard-records">'+
+   fact('Course · wins/runs',courseMissing?'—':ratio(courseWins,courseRuns))+
+   fact('Distance · top 3/runs',ratio(topTrip,facts.similar_trip_starts))+
+   fact('Going · top 3/runs',ratio(topGoing,facts.similar_going_starts))+
+   '</div><div class="racecard-staff">'+staffFact('Trainer · wins/runs',tr)+staffFact('Jockey · wins/rides',jo)+'</div>'+
+   '<div class="racecard-footnote">— = unavailable or unverified. Records from stored form; not necessarily complete career totals.</div></div>':'';
  const more='<details class="horse-extended"><summary>Details</summary>'+
     '<div class="horse-extended-content">'+
       '<div class="metric-grid">'+metrics+'</div>'+
@@ -1521,8 +1558,8 @@ function row(h,raceType,race){
   '<div class="horse-main">'+
    '<div class="position" aria-label="'+escapeHtml(cardMeaning)+'">'+escapeHtml(cardLabel)+'</div>'+
    '<div class="horse-intro"><div class="horse-name">'+escapeHtml(h.horse)+badgesHtml+'<span class="horse-rank'+(isSupportedPick?'':' is-research')+'">'+escapeHtml(rankText)+'</span></div>'+
-    (compactOriginal?'<div class="horse-context">J: '+escapeHtml(h.jockey_name||'Unknown')+
-      ' · T: '+escapeHtml(h.trainer_name||'Unknown')+meetingCountHtml+'</div>':
+    (compactOriginal?'<div class="horse-context">J: '+escapeHtml(h.jockey_name||h.jockey||'Unknown')+
+      ' · T: '+escapeHtml(h.trainer_name||h.trainer||'Unknown')+meetingCountHtml+'</div>':
      '<div class="horse-context">J: '+escapeHtml(h.jockey_name||'Unknown')+'</div>'+
      '<div class="horse-context">T: '+escapeHtml(h.trainer_name||'Unknown')+meetingCountHtml+'</div>')+
     miniForm+travelHtml+
@@ -1531,7 +1568,7 @@ function row(h,raceType,race){
     (hasPrice?price.toFixed(2):'—')+'</strong><small>'+
     escapeHtml(hasPrice?priceSource:'No verified quote')+'</small></div>'+
   '</div>'+
-  v1RankExplanation(h,race)+
+  primary+v1RankExplanation(h,race)+
   (compactOriginal?'<details class="horse-analysis"><summary>Form & ratings</summary>':'')+
   '<div class="horse-body">'+
    '<div class="evidence-grid">'+bars+'</div>'+
