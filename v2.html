@@ -2596,6 +2596,9 @@ function renderV1Performance(data){
  '<p class="meta">'+fmt(r.sp_count)+' / '+fmt(r.settled)+' settled runners with verified SP · '+money(count(r.settled))+' total hypothetical settled stakes'+(count(r.sp_count)<count(r.settled)?' · Incomplete price coverage; any displayed returns cover the priced subset only.':'')+'</p>';
  const cashTable=(rs,label='Rank')=>'<div style="overflow-x:auto"><table class="forward-model-table"><thead><tr><th>'+label+'</th><th>SP records</th><th>Staked</th><th>Returned</th><th>Net P/L</th></tr></thead><tbody>'+
  rs.map(r=>'<tr><td>'+escapeHtml(r.rank!=null?'#'+r.rank:r.code)+'</td><td>'+fmt(r.sp_count)+'/'+fmt(r.settled)+'</td><td>'+(priced(r)?money(r.sp_count):'—')+'</td><td>'+(priced(r)?money(Number(r.sp_count)+Number(r.sp_profit)):'—')+'</td><td class="'+netClass(r)+'">'+net(r)+'</td></tr>').join('')+'</tbody></table></div>';
+ const referenceRows=rows.map(r=>({...r,sp_count:r.reference_count,sp_profit:r.reference_profit}));
+ const refTop=referenceRows.find(r=>r.rank===1);
+ const referencePanel=referenceRows.some(r=>priced(r))?'<p class="meta">£1 win paper bets using saved, full-field matched pre-race bookmaker prices. These are indicative quotes, not official SP; unpriced runners excluded.</p>'+cashTable(referenceRows):'<p class="meta">No settled runner has a qualifying saved pre-race bookmaker quote yet.</p>';
  const metrics=top?'<p><strong>'+fmt(top.first)+' winners / '+fmt(top.settled)+' settled ('+pct(top.first,top.settled)+')</strong></p>'+
  '<p>2nd: '+fmt(top.second)+' · 3rd: '+fmt(top.third)+' · Top three: '+fmt(top.top_three)+' ('+pct(top.top_three,top.settled)+')</p>'+
  '<p class="meta">'+fmt(top.pending)+' awaiting result · '+fmt(top.unmatched)+' unmatched · '+fmt(top.sp_count)+' with official SP</p>':'<p>No genuine pre-race CatBoost rankings recorded yet.</p>';
@@ -2613,6 +2616,7 @@ function renderV1Performance(data){
  '<p><strong>Winner in our top three ranks:</strong> '+fmt(data.winner_in_top_three_ranks)+' / '+fmt(data.winner_matched_races)+' ('+pct(data.winner_in_top_three_ranks,data.winner_matched_races)+')</p>'+
  '<details><summary>Every model rank · first, second, third</summary>'+resultsTable(rows,'Rank')+'</details>'+
  '<details open><summary>£1 win return by ranking position</summary><p class="meta">Official starting price, £1 per priced settled runner. Net P/L includes losing stakes; no actual bets. Missing prices are excluded, not treated as losses. A dash means unavailable.</p>'+cashTable(rows)+'</details>'+
+ '<details open><summary>£1 win returns · saved pre-race odds</summary>'+referencePanel+'</details>'+ (refTop&&priced(refTop)?'<p><strong>Rank #1 at saved odds:</strong> Staked '+money(refTop.sp_count)+' · Returned '+money(Number(refTop.sp_count)+Number(refTop.sp_profit))+' · <strong class="'+netClass(refTop)+'">'+net(refTop)+'</strong> net · '+fmt(refTop.sp_count)+'/'+fmt(refTop.settled)+' settled with qualifying quotes</p>':'')+
  '<details><summary>Rank one by race type</summary>'+resultsTable(data.rank_one_by_code||[],'Race type')+'</details>'+
  '<h3>Longshot results · automatic</h3>'+(outs||'<p>No automatic longshot observations recorded yet.</p>')+
  '<p class="meta">Only genuine saved pre-race forecasts. Top-three finish is not necessarily a bookmaker-paid place. SP return is a hypothetical £1 win return, not actual betting profit. Earlier V2 and manual records are separate.</p>';
