@@ -32,7 +32,7 @@ const h=i=>({
  off_utc:'2026-11-23T15:30:00Z',course:'Ascot',win_decimal:34,
  reference_bookmaker:'skybet'
 });
-context.testData={checked_scored_races:15,checked_races:18,candidate_count:12,
+context.testData={min_decimal:11,checked_scored_races:15,checked_races:18,candidate_count:12,
  all_priced_longshot_count:13,known_shorter_price_count:35,
  candidates:Array.from({length:12},(_,i)=>h(i)),
  other_longshots:[{...h(20),model_rank:9,screen_reason:'MODEL_NOT_HIGHLY_RANKED',win_decimal:201}],
@@ -42,9 +42,9 @@ assert(elements['longshot-body'].innerHTML.includes('12 flagged'),'Must never ca
 assert(elements['longshot-body'].innerHTML.includes('Longshot 11'),'Must render all 12');
 assert(elements['longshot-body'].innerHTML.includes('1 well-ranked horses with no reliable reference price'));
 assert(!elements['longshot-body'].innerHTML.includes('Extra place ·'),'Cannot invent extra-place offer');
-assert(elements['longshot-body'].innerHTML.includes('13 horses priced 20/1+'),
-  'All priced 20/1+ runners must be counted, including lower-ranked ones');
-assert(elements['longshot-body'].innerHTML.includes('1 other priced 20/1+ runners'),
+assert(elements['longshot-body'].innerHTML.includes('13 horses priced 10/1+'),
+  'All priced 10/1+ runners must be counted, including lower-ranked ones');
+assert(elements['longshot-body'].innerHTML.includes('1 other priced 10/1+ runners'),
   'Do not silently discard lower-ranked outsiders');
 context.testData.candidates[0].reference_market_rank=11;
 context.testData.candidates[0].market_rank_gap=9;
@@ -65,3 +65,9 @@ assert(elements['longshot-body'].innerHTML.includes('Extra place · 4 → 5'),'F
 assert(elements['longshot-body'].innerHTML.includes('place-only net +£4.00'),'Place-only profit must account for £2 total EW stake');
 assert(elements['longshot-body'].innerHTML.includes('1 settled'),'Paper results tracked');
 console.log('CatBoost longshot scanner and extra-place paper tracking checks passed');
+
+context.testData.saved_snapshot_utc='2026-11-23T12:00:00Z';
+vm.runInContext('renderLongshotPanel()',context);
+assert(elements['longshot-body'].innerHTML.includes('Saved research report'),'Cached report must be labelled');
+assert(elements['longshot-body'].innerHTML.includes('12 previously flagged'),'All saved candidates shown without claiming current prices');
+assert(!elements['longshot-body'].innerHTML.includes('<form'),'Cached report must not expose current offer entry');
