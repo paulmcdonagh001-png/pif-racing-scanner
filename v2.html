@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
-<meta name="pif-build" content="2026-12-01-traffic-light-facts">
+<meta name="pif-build" content="2026-12-01-class-history">
 <meta name="theme-color" content="#081725">
 <title>PIF Racing V1 | CatBoost race rankings</title>
 <meta name="description" content="PIF Racing V1: original 61-factor CatBoost rankings from current racecards and historical results.">
@@ -592,6 +592,7 @@ header{padding:3px 0 9px}
 .traffic-guide{display:flex;flex-wrap:wrap;gap:5px 12px;font-size:11px;color:var(--muted);margin:6px 0}
 .traffic-guide span{color:var(--signal-ink)}
 .racecard-fact .signal-note{font-size:10px;display:block;font-weight:500;color:inherit}
+.grade-wins{grid-template-columns:minmax(0,1fr) minmax(0,2fr)}
 </style>
 </head>
 <body>
@@ -1609,13 +1610,34 @@ function row(h,raceType,race){
  const lastRunSignal=anyDays!==null&&anyDays>=200?'fact-red':anyDays!==null&&anyDays>=90?'fact-amber':'';
  const lastRunNote=lastRunSignal==='fact-red'?'200+ day absence':lastRunSignal==='fact-amber'?'90+ day absence':'';
 
+ const grades=facts.grade_history||{};
+ const classLabel=value=>{
+   const s=String(value??'').trim();
+   const m=s.match(/^(class|grade|group)\s*([1-7])$/i);
+   if(m&&(/class/i.test(m[1])||Number(m[2])<=3))return m[1][0].toUpperCase()+m[1].slice(1).toLowerCase()+' '+m[2];
+   if(/^[1-7]$/.test(s))return 'Class '+s;
+   return /^listed$/i.test(s)?'Listed':null;
+ };
+ const todayGrade=classLabel(grades.current||race?.race_class);
+ const priorGrade=classLabel(grades.previous||facts.last_race_class||h.last_race_class);
+ const classMove=grades.change==='DOWN'?['Down in grade','fact-green']:grades.change==='UP'?['Up in grade','fact-amber']:grades.change==='SAME'?['Same grade','']:['Not verified',''];
+ const winsAtGrade=numeric(grades.wins_at_current);
+ const gradeWins=Object.entries(grades.wins_by_grade||{}).filter(([k,v])=>classLabel(k)&&numeric(v)>0).sort((a,b)=>a[0].localeCompare(b[0],undefined,{numeric:true}));
+ const winList=gradeWins.map(([k,v])=>classLabel(k)+' ×'+Number(v)).join(' · ');
+ const gradeFacts='<div class="racecard-records grade-facts">'+
+   fact('Today’s grade',todayGrade||'—')+fact('Last comparable grade',priorGrade||'—')+
+   fact('Grade change',classMove[0],classMove[1],grades.change==='DOWN'?'Lower class on paper':'')+
+   '</div><div class="racecard-records grade-wins">'+
+   fact('Wins at today’s grade',winsAtGrade!==null?String(winsAtGrade):'—',winsAtGrade>0?'fact-green':'')+
+   fact('Recorded wins by grade',winList||((grades.recorded_runs>0&&grades.wins_grade_unknown===0)?'None recorded':'—'),gradeWins.length?'fact-green':'',grades.wins_grade_unknown>0?grades.wins_grade_unknown+' win(s) with unknown grade':'')+
+   '</div>';
  const primary=compactOriginal?'<div class="racecard-facts"><div class="racecard-essentials">'+
    fact('Age',/^\d+$/.test(age)&&Number(age)>0?age+'yo':'—')+fact('Weight',currentWeight)+
    fact('Official rating',rating!==null&&rating>0?rating:'—')+fact(isFlatRace?'Draw':'Jockey claim',isFlatRace?(stall!==null&&stall>0?stall:'—'):(claim!==null?claim+'lb':'—'))+
    fact('Last run',lastRun,lastRunSignal,lastRunNote)+fact('Recorded runs',actual(allCategoryRuns??prior),recordedCount!==null&&recordedCount>=0&&recordedCount<3?'fact-amber':'',recordedCount!==null&&recordedCount>=0&&recordedCount<3?'Limited history':'')+
    fact('Trainer at meeting',knownMeetingCount?meetingCount:'—')+
    fact('Travel (est.)',travelMiles!==null&&travelMiles>=0?'≈'+Math.round(travelMiles)+' mi':'—')+
-   '</div><div class="racecard-records">'+
+   '</div>'+gradeFacts+'<div class="racecard-records">'+
    recordFact('Course · wins/runs',courseWins,courseRuns,'course',courseMissing)+
    recordFact('Distance · top 3/runs',topTrip,facts.similar_trip_starts,'trip')+
    recordFact('Going · top 3/runs',topGoing,facts.similar_going_starts,'going')+
@@ -2607,6 +2629,7 @@ function render(){
  (r.race_name?'<div class="details">'+escapeHtml(r.race_name)+'</div>':'')+
  '<div class="meta">'+escapeHtml(raceGroup(r))+
  (r.age_band?' · '+escapeHtml(r.age_band):'')+
+ (r.race_class?' · '+escapeHtml(r.race_class):'')+
  ' · '+escapeHtml(r.distance)+' · '+escapeHtml(r.going)+' · '+r.field_size+' runners</div>'+
  '<div class="race-model-line"><strong class="'+(r.rank_evidence_status==='PROVISIONAL'?'fact-amber':isRanked?'':'fact-neutral')+'">'+escapeHtml(isRanked?(r.rank_evidence_status==='PROVISIONAL'?'Provisional ranking':'Ranked'):'Ranking unavailable')+'</strong>'+
  (isRanked?'':' · '+escapeHtml(r.unranked_reason||'Insufficient verified data'))+
